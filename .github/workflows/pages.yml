@@ -1,5 +1,6 @@
 # Publishes the demo (app/ with the made-up person) to GitHub Pages.
-# Turn it on once: Settings > Pages > Source: GitHub Actions.
+# Turn it on once: make the repo public, then Settings > Pages > Source: GitHub Actions.
+# While the repo is private this job is skipped, so it doesn't show as failed.
 name: Demo on GitHub Pages
 on:
   push:
@@ -15,6 +16,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   deploy:
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
