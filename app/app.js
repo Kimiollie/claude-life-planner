@@ -374,12 +374,10 @@ function poolsHtml(d) {
 function leftHtml(d) {
   if (d < today()) return '';
   const list = leftovers(); if (!list.length) return '';
-  const tom = addDays(today(), 1);
   return `<div class="left"><h3>Not done yet (${list.length})</h3><ul class="list">${(S.leftAll ? list : list.slice(0, 3)).map(t => `<li class="item" data-drag="${esc(t.id)}" data-task="${esc(t.id)}">
     <button class="ck" data-act="toggle" data-id="${esc(t.id)}" aria-label="Done: ${esc(t.title)}"><i></i></button>
     <span class="tx">${esc(t.title)}<small>${DOW[(parse(t.date).getDay()+6)%7]} ${parse(t.date).getDate()}</small></span>
-    <button class="btn mini" data-act="carry" data-id="${esc(t.id)}" data-to="${today()}">Today</button><button class="btn mini" data-act="carry" data-id="${esc(t.id)}" data-to="${tom}">Tomorrow</button>
-    <button class="more" data-act="menu" data-id="${esc(t.id)}" aria-label="Options for ${esc(t.title)}">⋯</button></li>`).join('')}</ul>${list.length > 3 ? `<button class="add" data-act="leftall">${S.leftAll ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}</div>`;
+    <button class="more" data-act="menu" data-id="${esc(t.id)}" aria-label="Move or change ${esc(t.title)}">⋯</button></li>`).join('')}</ul><p class="muted small">Drag onto a day, or tap ⋯ to move.</p>${list.length > 3 ? `<button class="add" data-act="leftall">${S.leftAll ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}</div>`;
 }
 const H_PX = 58;
 function viewToday() {
@@ -558,7 +556,32 @@ function drawCharts() {
 }
 new ResizeObserver(() => drawCharts()).observe(document.body);
 
+function viewSettingsSimple() {
+  const st = S.settings, th = st.theme;
+  const live = (st.areas || []).filter(a => !a.archived).sort((a,b) => (a.order||0) - (b.order||0));
+  const rows = live.map(a => { const trs = (st.trackers || []).filter(t => t.areaId === a.id);
+    return `<div class="arearow"><span class="tx"><b>${esc(a.name)}</b><small>${trs.length ? esc(trs.map(t => t.name).join(', ')) : 'Nothing tracked yet'}</small></span>
+      <label class="toggle small"><input type="checkbox" data-area-tab="${esc(a.id)}" ${a.tab ? 'checked' : ''}>Own tab</label>
+      ${ai ? `<button class="btn mini" data-act="areaclaude" data-id="${esc(a.id)}">Adjust with Claude</button>` : ''}</div>`; }).join('');
+  return `<div class="grid2"><div class="stack">
+    <section class="card"><h2>Your areas <span>the parts of life you track</span></h2>
+      ${live.filter(a => a.tab).length > 4 ? '<p class="info small">Only 4 areas fit as tabs. The others are in the Areas tab.</p>' : ''}
+      ${rows || '<p class="muted small">No areas yet. Add one to start tracking.</p>'}
+      <div class="row" style="margin-top:12px">${ai ? '<button class="btn primary" data-act="areaclaude">Add an area with Claude</button>' : ''}<button class="btn" data-act="areaadd">+ Add area myself</button></div></section>
+    <section class="card"><h2>My plan</h2><label class="small muted" for="vision">One-line vision</label><input id="vision" style="width:100%" value="${esc(st.vision)}" placeholder="Who you are becoming"></section>
+    <button class="btn advbtn" data-act="advanced">Advanced settings <small>trackers, warnings, task types, backup</small></button>
+  </div><div class="stack">
+    <section class="card"><h2>Colors</h2>
+      <div class="sw">${PRESETS.map(([n,c]) => `<button class="c" data-act="accent" data-c="${c}" style="background:${c}" aria-label="${n}" title="${n}" aria-pressed="${c.toLowerCase()===th.accent.toLowerCase()}"></button>`).join('')}
+        <label class="row small muted">Your own color <input type="color" id="custom" value="${esc(th.accent.toLowerCase())}"></label></div>
+      <div class="row" style="margin-top:12px"><span class="seg">${['light','dark','auto'].map(m => `<button data-act="mode" data-m="${m}" aria-pressed="${th.mode===m}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</span>
+        <span class="seg">${['normal','large'].map(m => `<button data-act="size" data-s="${m}" aria-pressed="${(th.size||'normal')===m}">${m==='normal'?'Normal text':'Large text'}</button>`).join('')}</span></div></section>
+    <section class="card"><h2>Calendar</h2><label class="toggle"><input type="checkbox" id="calSync" ${st.calendar.sync?'checked':''}>Copy timed tasks to Google Calendar</label><p class="muted small">${esc(S.cal.msg || 'When you move a timed task, its calendar event moves too.')}</p></section>
+    <section class="card"><h2>Feedback</h2><p class="muted small">Something annoying? Write it down. It's read at the monthly review.</p><textarea id="fb" placeholder="What should work better?"></textarea><button class="btn" data-act="feedback" style="margin-top:8px">Save feedback</button></section>
+  </div></div>`;
+}
 function viewSettings() {
+  if (!S.adv) return viewSettingsSimple();
   const st = S.settings, th = st.theme;
   const typeName = t => (TRACKER_TYPES.find(x => x[0] === t) || ['', t])[1];
   const trRow = tr => `<div class="goal"><span class="tx">${esc(tr.name)}<small>${esc(typeName(tr.type))}${tr.target != null && tr.target !== '' ? ` · ${tr.dir === 'max' ? 'at most' : 'at least'} ${esc(tr.target)}${esc(unitOf(tr))} a week` : ''}${tr.score ? ' · on scorecard' : ''}</small></span>
@@ -577,7 +600,7 @@ function viewSettings() {
       ${w.type === 'late' ? `<label>Up after<input type="time" data-warn="${esc(w.id)}" data-f="after" value="${esc(w.after || '09:00')}"></label><label>Days in a row<input type="number" min="1" data-warn="${esc(w.id)}" data-f="days" value="${esc(w.days || 2)}"></label>` : ''}
       <label class="wide">Message<input data-warn="${esc(w.id)}" data-f="message" value="${esc(w.message || '')}" placeholder="What should you do then?"></label></div></div>`; };
   const kinds = kindsList().map((k,i) => `<div class="row"><input data-kind="${i}" data-f="label" value="${esc(k.label)}" aria-label="Task type name" style="flex:1"><label class="toggle small"><input type="checkbox" data-kind="${i}" data-f="work" ${k.work ? 'checked' : ''}>Counts as work</label><label class="toggle small"><input type="checkbox" data-kind="${i}" data-f="carry" ${(k.carry ?? k.work) ? 'checked' : ''}>Show in "Not done yet"</label></div>`).join('');
-  return `<div class="grid2"><div class="stack">
+  return `<div class="row" style="margin-bottom:12px"><button class="btn" data-act="advanced">‹ Back to simple settings</button></div><div class="grid2"><div class="stack">
     <section class="card"><h2>Areas <span>what you track</span></h2>${(st.areas || []).filter(a => a.tab && !a.archived).length > 4 ? '<p class="info small">More than 4 areas have their own tab. The first 4 show as tabs; the rest are in the Areas tab.</p>' : ''}${areas || '<p class="muted small">No areas yet.</p>'}
       ${loose.length ? `<h3>Not in an area</h3>${loose.map(trRow).join('')}` : ''}
       <div class="row" style="margin-top:10px"><button class="btn" data-act="areaadd">+ Add area</button><button class="btn primary" data-act="areaclaude" ${ai ? '' : 'hidden'}>Set up an area with Claude</button></div></section>
@@ -588,15 +611,7 @@ function viewSettings() {
       <label class="wide">Hobby ideas (comma between)<input data-list="hobbies" value="${esc((st.hobbies || []).join(', '))}"></label></div>
       <h3>Task types</h3>${kinds}<button class="add" data-act="kindadd">+ Add task type</button></section>
   </div><div class="stack">
-    <section class="card"><h2>Colors</h2>
-      <div class="sw">${PRESETS.map(([n,c]) => `<button class="c" data-act="accent" data-c="${c}" style="background:${c}" aria-label="${n}" title="${n}" aria-pressed="${c.toLowerCase()===th.accent.toLowerCase()}"></button>`).join('')}
-        <label class="row small muted">Your own color <input type="color" id="custom" value="${esc(th.accent.toLowerCase())}"></label></div>
-      <div class="row" style="margin-top:12px"><span class="seg">${['light','dark','auto'].map(m => `<button data-act="mode" data-m="${m}" aria-pressed="${th.mode===m}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</span>
-        <span class="seg">${['normal','large'].map(m => `<button data-act="size" data-s="${m}" aria-pressed="${(th.size||'normal')===m}">${m==='normal'?'Normal text':'Large text'}</button>`).join('')}</span></div></section>
-    <section class="card"><h2>My plan</h2><label class="small muted" for="vision">One-line vision</label><input id="vision" style="width:100%" value="${esc(st.vision)}" placeholder="Who you are becoming"></section>
-    <section class="card"><h2>Calendar</h2><label class="toggle"><input type="checkbox" id="calSync" ${st.calendar.sync?'checked':''}>Copy timed tasks to Google Calendar</label><p class="muted small">${esc(S.cal.msg || 'When you move a timed task, its calendar event moves too.')}</p></section>
     <section class="card"><h2>Your data</h2><p class="muted small">Everything is stored in this artifact, inside your account. Export a backup once a month.</p><div class="row"><button class="btn" data-act="export">Export JSON</button><button class="btn" data-act="copyexport">Copy JSON</button></div></section>
-    <section class="card"><h2>Feedback</h2><p class="muted small">Something annoying? Write it down. It's read at the monthly review.</p><textarea id="fb" placeholder="What should work better?"></textarea><button class="btn" data-act="feedback" style="margin-top:8px">Save feedback</button></section>
   </div></div>`;
 }
 const saveList = (key, list) => saveSettings({ [key]: list });
@@ -866,7 +881,8 @@ function taskMenu(id) {
   sheet(`<h2>${esc(t.title)}</h2><div class="menu">${opts.map(([k,n]) => k === 'sep' ? '<div class="sep"></div>' : `<button data-m="${k}">${esc(n)}</button>`).join('')}</div>`, s => {
     s.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
       const k = b.dataset.m; closeSheet();
-      const placeAt = d => ({ date:d, start: t.start ?? null, scope:null, period:null, byUser:true });
+      const late = t.date && t.date < today() && !t.done;
+      const placeAt = d => ({ date:d, start: late ? null : (t.start ?? null), scope:null, period:null, byUser:true });
       const toPool = (scope, period) => ({ date:null, start:null, scope, period, byUser:true });
       const map = { today: () => placeAt(today()), tomorrow: () => placeAt(addDays(today(),1)), week: () => toPool('week', monday(base)), nextweek: () => toPool('week', addDays(monday(base),7)),
         month: () => toPool('month', monthOf(base)), nextmonth: () => toPool('month', addMonths(monthOf(base),1)), year: () => toPool('year', yearOf(base)) };
@@ -940,6 +956,7 @@ document.addEventListener('click', e => {
   const a = b.dataset.act, id = b.dataset.id;
   if (a === 'toggle') { const t = S.tasks.get(id); return patch('tasks', id, { done: !t.done }, { undo:false }); }
   if (a === 'leftall') { S.leftAll = !S.leftAll; return render(); }
+  if (a === 'advanced') { S.adv = !S.adv; window.scrollTo(0, 0); return render(); }
   if (a === 'menu') return taskMenu(id);
   if (a === 'carry') return patch('tasks', id, { date: b.dataset.to, start: null, scope:null, period:null, byUser:true }, { label: `Moved to ${b.dataset.to === today() ? 'today' : 'tomorrow'}. Drag it onto a time.` });
   if (a === 'add') return editTask(null, b.dataset.date ? { date:b.dataset.date, start:null } : { scope:b.dataset.scope, period:b.dataset.period });

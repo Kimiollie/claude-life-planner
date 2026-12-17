@@ -193,3 +193,26 @@ body.focus .tl .t:not(.must):not(.next){opacity:.15}
 .grid-areas{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
 .areacard{text-align:left;display:block;min-height:96px}
 .sheet h3{font:500 14px var(--font-body);color:var(--muted);margin:10px 0 4px}
+/* simple settings */
+.arearow{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0}
+.arearow:last-of-type{border-bottom:0}
+.arearow .tx{flex:1 1 220px;min-width:0}
+.arearow .tx small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.advbtn{width:100%;justify-content:flex-start;text-align:left;gap:10px;min-height:52px;display:flex;align-items:center}
+.advbtn small{color:var(--muted);font-weight:400}
+.left .item{flex-wrap:nowrap}
+.left .tx{flex:1 1 auto}
+/* phone: tabs in one scrolling row, header on one line */
+nav.tabs button{flex:0 0 auto}
+nav.tabs{scrollbar-width:none;-webkit-overflow-scrolling:touch}
+nav.tabs::-webkit-scrollbar{display:none}
+@media(max-width:640px){
+  .top{gap:8px;padding-top:12px}
+  .top h1{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;column-gap:4px;font-size:24px}
+  .daynav button{width:32px}
+  .top h1 #title{flex:0 1 auto}
+  .daynav{margin-left:auto}
+  .top h1 small{flex-basis:100%;margin-top:2px}
+  .top .pill{padding:0 14px}
+  #up{margin-left:auto}
+}
