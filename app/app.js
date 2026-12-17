@@ -300,7 +300,7 @@ function viewToday() {
       ${hgt >= 40 ? '<span class="rs" aria-hidden="true"></span>' : ''}</div>`;
   }
   if (d === today()) { const n = new Date(), nm = n.getHours()*60 + n.getMinutes(); if (nm >= h0*60 && nm <= h1*60) tl += `<div class="now" style="top:${(nm-h0*60)/60*H_PX}px"></div>`; }
-  const done = ts.filter(t => t.done).length, dd = dayDoc(d);
+  const done = ts.filter(t => t.done).length;
   return `<div class="grid3">
     <aside class="card pool hide-focus">${poolsHtml()}</aside>
     <section class="card">
@@ -310,8 +310,6 @@ function viewToday() {
       <h3>Anytime today</h3>
       <ul class="list dropzone" data-drop="day" data-date="${d}">${any.map(t => itemHtml(t)).join('') || '<li class="muted small">Drop tasks here for no fixed time</li>'}</ul>
       <button class="add" data-act="add" data-date="${d}">+ Add task</button>
-      <div class="quick hide-focus"><label for="kg">Weight this morning</label><input id="kg" inputmode="decimal" placeholder="kg" value="${dd.kg ?? ''}">
-        <span class="muted">${dd.wake ? 'Up at ' + esc(dd.wake) : ''}</span></div>
     </section>
     <div class="stack hide-focus">
       ${alertsHtml(d)}
@@ -407,7 +405,7 @@ function viewFitness() {
       <section class="card"><h2>Weight <span>weekly average${S.settings.weight.goal ? ' · goal ' + esc(S.settings.weight.goal) + ' kg' : ''}</span></h2>
         <svg class="chart" id="wchart" role="img" aria-label="Weekly average weight against target"></svg>
         <p class="muted small">Judged by the weekly average only. One day's number moves 1–2 kg with water.</p>
-        <div class="quick"><label for="kg">Weight on ${shortDate(d)}</label><input id="kg" inputmode="decimal" placeholder="kg" value="${dd.kg ?? ''}">${last ? `<span>Last weekly average: <strong>${last[1]} kg</strong></span>` : ''}</div></section>
+        <div class="quick"><label for="kg">${d === today() ? 'Weight this morning' : 'Weight on ' + shortDate(d)}</label><input id="kg" inputmode="decimal" placeholder="kg" value="${dd.kg ?? ''}">${last ? `<span>Last weekly average: <strong>${last[1]} kg</strong></span>` : ''}</div></section>
       <section class="card"><h2>Food <span>notes, no calorie counting</span></h2>
         <label class="small muted" for="food">Note for ${shortDate(d)}</label><textarea id="food" placeholder="What you ate, in a few words">${esc(dd.food || '')}</textarea>
         <div class="food" style="margin-top:12px">${food.map(([x,v]) => `<div><b>${shortDate(x)}</b>${esc(v.food || '')}${v.well ? `<br><span class="muted">Went well: ${esc(v.well)}</span>` : ''}${v.change ? `<br><span class="muted">Small change: ${esc(v.change)}</span>` : ''}</div>`).join('') || '<p class="muted small">No notes this week yet.</p>'}</div></section>
