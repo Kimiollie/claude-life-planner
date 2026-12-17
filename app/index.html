@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Life planner</title>
+<meta name="claude:search" content="A personal life planner dashboard with a day timeline, a must-happen task, weekly scorecard and progress toward yearly goals. You tick tasks, mark when you got up, switch to focus mode and pick an accent color. Calm, clean layout with a soft neutral base and one accent color, like a digital paper planner or goal tracker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&family=Inter:wght@400;500&display=swap">
+<style>
+:root{color-scheme:light dark;--accent:#7A9A7E;--bg:light-dark(#F5F7F5,#121513);--card:light-dark(#FFFFFF,#1B1F1C);--ink:light-dark(#1E2421,#E8ECE9);--muted:light-dark(#5F6963,#9CA69F);--line:light-dark(#E1E6E2,#2A302C);--must:light-dark(#9A6410,#E5B567);--must-bg:light-dark(#FBF1DE,#2E2613);--warn:light-dark(#A63A31,#F0A199);--warn-bg:light-dark(#F9E6E3,#33201E);--done:light-dark(#3F7A4C,#8CC79A);--r:14px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;font-weight:600;margin:0;line-height:1.1}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px;border-radius:8px}
+.tint{background:var(--accent-soft)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{max-width:1240px;margin:0 auto;padding:20px 16px 8px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.top h1{font-size:clamp(28px,6vw,40px);flex:1 1 auto}
+.date small{display:block;color:var(--muted);font:15px/1.4 Inter,sans-serif;margin-top:6px}
+.up{border-radius:999px;padding:0 18px;background:var(--accent);color:var(--on-accent);font-weight:500}
+.up.done{background:var(--accent-soft);color:var(--accent-ink)}
+.icon{width:44px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
+nav.tabs{max-width:1240px;margin:0 auto;padding:0 16px;display:flex;gap:4px;overflow-x:auto}
+nav.tabs button{padding:0 14px;border-radius:999px;color:var(--muted);white-space:nowrap}
+nav.tabs button[aria-current]{background:var(--ink);color:var(--bg)}
+</style>
+<header class="top">
+  <h1 class="date">Thursday 17 December<small>Independent in career, money and confidence</small></h1>
+  <button class="up" id="up">I'm up</button>
+  <button class="icon" id="focusBtn" aria-label="Focus mode" title="Focus mode"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></button>
+  <button class="icon" id="themeBtn" aria-label="Colors and theme" title="Colors and theme"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.8 17 3 12 3Z"/><circle cx="7.5" cy="11" r="1" fill="currentColor"/><circle cx="10" cy="7.5" r="1" fill="currentColor"/><circle cx="14.5" cy="7.5" r="1" fill="currentColor"/></svg></button>
+</header>
+<nav class="tabs" aria-label="Views">
+  <button aria-current="page">Today</button><button>Week</button><button>Month</button><button>Year</button><button>Weight</button>
+</nav>
+
+<style>
+.theme{max-width:1240px;margin:12px auto 0;padding:0 16px}
+.theme div.box{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:grid;gap:14px}
+.sw{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sw button{width:44px;border-radius:50%;border:3px solid var(--card);box-shadow:0 0 0 1px var(--line)}
+.sw button[aria-pressed=true]{box-shadow:0 0 0 2px var(--ink)}
+.sw label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px}
+.sw input[type=color]{width:44px;height:44px;border:1px solid var(--line);border-radius:12px;background:none;padding:4px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px}
+.seg button{padding:0 16px;border-radius:999px;min-height:38px;color:var(--muted)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+</style>
+<section class="theme" id="themePanel" hidden>
+  <div class="box">
+    <h3>Colors</h3>
+    <div class="sw" id="swatches"></div>
+    <div class="sw"><span class="seg" id="mode"><button data-m="light">Light</button><button data-m="dark">Dark</button><button data-m="auto">Auto</button></span>
+    <label>Your own color <input type="color" id="custom" value="#7a9a7e"></label></div>
+  </div>
+</section>
+
+<style>
+main{max-width:1240px;margin:0 auto;padding:16px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:960px){main{grid-template-columns:260px minmax(0,1fr) 300px;align-items:start}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px}
+.card h2{font-size:19px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.card h2 span{font:14px Inter,sans-serif;color:var(--muted)}
+body.focus .pool,body.focus .side,body.focus .tl .t:not(.must):not(.next){display:none}
+</style>
+<main>
+
+<style>
+.pool{order:3}@media(min-width:960px){.pool{order:0}}
+.pool h3{font-size:15px;color:var(--muted);font-family:Inter,sans-serif;font-weight:500;margin:14px 0 6px}
+.pool ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.pool li{border:1px dashed var(--line);border-radius:10px;padding:8px 10px;font-size:14px;cursor:grab;display:flex;justify-content:space-between;gap:8px}
+.pool li em{font-style:normal;color:var(--muted);white-space:nowrap}
+</style>
+<aside class="card pool">
+  <h2>To plan <span>drag onto the day</span></h2>
+  <div id="pool"></div>
+</aside>
+
+<style>
+.today{padding-bottom:8px}
+.mustline{display:flex;gap:10px;align-items:center;background:var(--must-bg);color:var(--must);border-radius:10px;padding:10px 12px;margin-bottom:14px;font-weight:500}
+.tl{position:relative;margin-left:52px}
+.hr{position:absolute;left:-52px;right:0;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.hr b{position:absolute;top:-9px;left:0;font-weight:400;background:var(--card);padding-right:6px}
+.t{position:absolute;left:0;right:0;border-radius:10px;padding:6px 10px 6px 44px;background:var(--accent-soft);border:1px solid transparent;font-size:14px;overflow:hidden;display:flex;flex-direction:column;justify-content:center}
+.t small{color:var(--muted);font-size:13px}
+.t.must{background:var(--must-bg);border-color:var(--must)}
+.t.done{opacity:.55}.t.done strong{text-decoration:line-through}
+.t .ck{position:absolute;left:4px;top:50%;transform:translateY(-50%);width:36px;min-height:36px;border-radius:50%;display:grid;place-items:center}
+.t .ck i{width:20px;height:20px;border-radius:50%;border:2px solid var(--accent-ink);display:block}
+.t.done .ck i{background:var(--accent-ink);box-shadow:inset 0 0 0 3px var(--card)}
+.now{position:absolute;left:-8px;right:0;height:0;border-top:2px solid var(--warn);z-index:2}
+.now::before{content:"";position:absolute;left:0;top:-6px;width:10px;height:10px;border-radius:50%;background:var(--warn)}
+.wt{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);margin-top:16px;padding-top:12px;color:var(--muted);font-size:14px}
+.wt input{width:90px;font:16px Inter;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+</style>
+<section class="card today">
+  <h2>Today <span id="dayStat"></span></h2>
+  <div class="mustline">★ Must happen: <span id="mustTxt"></span></div>
+  <div class="tl" id="tl"></div>
+  <div class="wt"><label for="kg">Weight this morning</label><input id="kg" inputmode="decimal" placeholder="kg"></div>
+</section>
+
+<style>
+.side{display:grid;gap:16px}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:14px;margin-bottom:12px}
+.bar .tr{grid-column:1/-1;height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar .tr i{display:block;height:100%;border-radius:99px;background:var(--accent)}
+.bar em{font-style:normal;color:var(--muted)}
+.bar.low .tr i{background:var(--warn)}
+.alert{background:var(--warn-bg);color:var(--warn);border-radius:var(--r);padding:14px 16px;font-size:14px}
+.alert strong{display:block;margin-bottom:2px}
+.note{font-size:13px;color:var(--muted);margin:0}
+</style>
+<div class="side">
+  <div class="alert"><strong>2 days not up by 7:30</strong>Tomorrow: at the library by 9:30.</div>
+  <section class="card"><h2>This week <span>14–20 Dec</span></h2><div id="week"></div></section>
+  <section class="card"><h2>2027 <span>year progress</span></h2><div id="year"></div></section>
+  <p class="note">Sample data for the look preview.</p>
+</div>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const tasks=[
+ {s:7.5,m:30,t:'Walk',p:'Outside',d:true},
+ {s:8.5,m:150,t:'Thesis outline',p:'Library',must:true},
+ {s:11,m:60,t:'2 job applications',p:'Library'},
+ {s:12,m:45,t:'Lunch',p:'Library'},
+ {s:12.75,m:120,t:'Placement work',p:'Library'},
+ {s:14.75,m:60,t:'AI course, lesson 3',p:'Library'},
+ {s:16,m:60,t:'Travel home',p:''}
+];
+const pool={'This week':[['Update LinkedIn','1 h'],['1 thesis internship application','1.5 h']],'This month':[['Ask supervisor for seminar date','15 min'],['House valuation','1 h']],'This year':[['Paint or edit a travel video','2 h']]};
+const week=[['Up by 7:30',2,5],['Library days',2,3],['Workouts',2,2],['Applications',4,8],['Hobby time',0,3,' h'],['Planned hours',28,35,' h']];
+const year=[['Paid job by 15 Jan',0,1,' offer'],['Graduate',197,240,' cr'],['Protect my money',1,5],['Tech job by 30 Sep',41,60,' applied'],['Basics, kept light',6,10]];
+
+const H0=7,H1=18,PX=58;
+function drawTL(){
+  const tl=$('tl');tl.style.height=(H1-H0)*PX+'px';
+  let h='';
+  for(let x=H0;x<=H1;x++)h+=`<div class="hr" style="top:${(x-H0)*PX}px"><b>${x}:00</b></div>`;
+  const firstOpen=tasks.findIndex(t=>!t.d&&!t.must);
+  tasks.forEach((t,i)=>{
+    const end=t.s+t.m/60,fmt=v=>`${Math.floor(v)}:${String(Math.round(v%1*60)).padStart(2,'0')}`;
+    h+=`<div class="t${t.must?' must':''}${t.d?' done':''}${i===firstOpen?' next':''}" style="top:${(t.s-H0)*PX+2}px;height:${t.m/60*PX-4}px">
+      <button class="ck" data-i="${i}" aria-label="Mark ${esc(t.t)} done"><i></i></button>
+      <strong>${esc(t.t)}</strong>${t.m>=45?`<small>${fmt(t.s)}–${fmt(end)}${t.p?' · '+esc(t.p):''}</small>`:''}</div>`;
+  });
+  h+=`<div class="now" style="top:${(13.2-H0)*PX}px" aria-hidden="true"></div>`;
+  tl.innerHTML=h;
+  const done=tasks.filter(t=>t.d).length,mins=tasks.reduce((a,t)=>a+t.m,0);
+  $('dayStat').textContent=`${done} of ${tasks.length} done · ${Math.round(mins/6)/10} h`;
+  $('mustTxt').textContent=tasks.find(t=>t.must).t;
+}
+$('tl').addEventListener('click',e=>{const b=e.target.closest('.ck');if(!b)return;const t=tasks[b.dataset.i];t.d=!t.d;drawTL()});
+
+$('pool').innerHTML=Object.entries(pool).map(([k,v])=>`<h3>${k}</h3><ul>${v.map(([a,b])=>`<li draggable="true">${esc(a)}<em>${b}</em></li>`).join('')}</ul>`).join('');
+const bars=a=>a.map(([n,v,max,u=''])=>{const p=Math.min(100,Math.round(v/max*100));return `<div class="bar${n==='Up by 7:30'&&p<60?' low':''}"><span>${n}</span><em>${v} / ${max}${u}</em><div class="tr"><i style="width:${p}%"></i></div></div>`}).join('');
+$('week').innerHTML=bars(week);$('year').innerHTML=bars(year);
+
+$('up').addEventListener('click',e=>{const b=e.currentTarget;if(b.classList.contains('done'))return;const d=new Date();b.textContent=`Up at ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`;b.classList.add('done')});
+$('focusBtn').addEventListener('click',e=>{const on=document.body.classList.toggle('focus');e.currentTarget.setAttribute('aria-pressed',on)});
+$('themeBtn').addEventListener('click',()=>{$('themePanel').hidden=!$('themePanel').hidden});
+
+/* theme: pick any accent, keep text readable */
+const presets=[['Sage','#7A9A7E'],['Dusty rose','#C08497'],['Lavender','#9B8EC4'],['Ocean blue','#4A7FB0'],['Terracotta','#C2673F'],['Sand','#C8A878'],['Teal','#2F8F89'],['Graphite','#5B6166']];
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const hex=a=>'#'+a.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('');
+const lum=h=>{const c=rgb(h).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*c[0]+.7152*c[1]+.0722*c[2]};
+const con=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+const mix=(h,t,k)=>hex(rgb(h).map((v,i)=>v+(rgb(t)[i]-v)*k));
+let state={accent:'#7A9A7E',mode:'auto'};
+try{Object.assign(state,JSON.parse(localStorage.getItem('lp-theme')||'{}'))}catch(e){}
+function isDark(){return state.mode==='dark'||(state.mode==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches)}
+function applyTheme(){
+  const r=document.documentElement,dark=isDark(),card=dark?'#1B1F1C':'#FFFFFF',toward=dark?'#FFFFFF':'#000000';
+  let a=state.accent,ink=a,k=0;
+  while(con(ink,card)<4.5&&k<1){k+=.05;ink=mix(a,toward,k)}
+  r.dataset.theme=state.mode==='auto'?'':state.mode;
+  r.style.setProperty('--accent',a);
+  r.style.setProperty('--accent-ink',ink);
+  r.style.setProperty('--on-accent',con('#FFFFFF',a)>=3?'#FFFFFF':'#1E2421');
+  r.style.setProperty('--accent-soft',`color-mix(in srgb, ${a} ${dark?24:16}%, ${card})`);
+  document.querySelectorAll('#swatches button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c.toLowerCase()===a.toLowerCase()));
+  document.querySelectorAll('#mode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===state.mode));
+  $('custom').value=a.toLowerCase();
+  try{localStorage.setItem('lp-theme',JSON.stringify(state))}catch(e){}
+}
+$('swatches').innerHTML=presets.map(([n,c])=>`<button data-c="${c}" style="background:${c}" aria-label="${n}" title="${n}"></button>`).join('');
+$('swatches').addEventListener('click',e=>{const b=e.target.closest('button');if(b){state.accent=b.dataset.c;applyTheme()}});
+$('mode').addEventListener('click',e=>{const b=e.target.closest('button');if(b){state.mode=b.dataset.m;applyTheme()}});
+$('custom').addEventListener('input',e=>{state.accent=e.target.value;applyTheme()});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyTheme);
+
+applyTheme();drawTL();
+}
+</script>
+</body>
+</html>
