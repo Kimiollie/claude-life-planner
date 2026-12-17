@@ -67,6 +67,8 @@ T('l', { title: 'Ask supervisor for seminar date', scope: 'month', period: M, mi
 T('m', { title: 'Edit a travel video', scope: 'year', period: Y, minutes: 120, kind: 'hobby' });
 const kg = [78.2, 78, 77.9, 77.6, 77.8, 77.5, 77.3, 77.2, 77.4, 77.1, 77, 76.9, 77, 76.7];
 kg.forEach((v, i) => { seed['days/' + day(i - kg.length + 1)] = { kg: v, wake: i % 3 ? '07:20' : '08:10', food: i > 10 ? 'Rice, vegetables and fish; fruit' : '' }; });
+const notes = ['Good library day. Finished the thesis outline, skipped the walk.', 'Slow start, but the gym helped. Sent one application.', 'Tired after class. Read for an hour and went to bed early.'];
+notes.forEach((j, i) => { seed['days/' + day(-1 - i)].journal = j; });
 
 function makeDb() {
   // ?new starts with an empty planner, to try the welcome screen and the setup interview.

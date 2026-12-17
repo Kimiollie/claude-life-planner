@@ -129,13 +129,32 @@ test('overlapping tasks sit side by side, none hidden', async ({ page }) => {
   await expect(b).toHaveClass(/done/);
 });
 
-test('the journal saves and stays after leaving the day', async ({ page }) => {
-  await open(page);
+test('the journal tab saves today and stays after leaving it', async ({ page }) => {
+  await open(page, 'journal');
+  await expect(page.locator('nav.tabs button', { hasText: 'Journal' })).toHaveAttribute('aria-current', 'page');
   await page.fill('#journal', 'Good focus in the morning.');
   await page.locator('#journal').blur();
-  await page.locator('#tabs button', { hasText: 'Week' }).click();
-  await page.locator('#tabs button', { hasText: 'Today' }).click();
+  await page.locator('nav.tabs button', { hasText: 'Week' }).click();
+  await page.locator('nav.tabs button', { hasText: 'Journal' }).click();
   await expect(page.locator('#journal')).toHaveValue('Good focus in the morning.');
+});
+
+test('the journal tab lists earlier days, and a tap opens one to edit', async ({ page }) => {
+  await open(page, 'journal');
+  const entries = page.locator('.jentry');
+  await expect(entries).toHaveCount(3);
+  const first = entries.first(), text = await first.locator('p').innerText();
+  await first.locator('[data-act=jday]').click();
+  await expect(page.locator('#journal')).toHaveValue(text);
+  await page.fill('#journal', text + ' Edited.');
+  await page.locator('#journal').blur();
+  await page.locator('[data-act=jday][data-day=""]').click();
+  await expect(page.locator('.jentry').first().locator('p')).toContainText('Edited.');
+});
+
+test('today has no journal card now', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('#journal')).toHaveCount(0);
 });
 
 test('month shows open milestones before done ones', async ({ page }) => {

@@ -380,13 +380,22 @@ function leftHtml(d) {
     <span class="tx">${esc(t.title)}<small>${DOW[(parse(t.date).getDay()+6)%7]} ${parse(t.date).getDate()}</small></span>
     <button class="more" data-act="menu" data-id="${esc(t.id)}" aria-label="Move or change ${esc(t.title)}">⋯</button></li>`).join('')}</ul><p class="muted small">Drag onto a day, or tap ⋯ to move.</p>${list.length > 3 ? `<button class="add" data-act="leftall">${S.leftAll ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}</div>`;
 }
-// The day's journal: written by you here, or by the evening check-in (days/{date}.journal).
-function journalCard(d) {
-  const dd = dayDoc(d), v = dd.journal || '';
-  const earlier = [1,2,3,4,5,6].map(i => addDays(d, -i)).filter(x => dayDoc(x).journal).slice(0, 2);
-  return `<section class="card hide-focus"><h2>Journal <span>${d === today() ? 'today' : shortDate(d)}</span></h2>
+// Journal tab: one box for the chosen day (today unless you tap an earlier entry), then every entry, newest first, by month.
+// The evening, Sunday and monthly check-ins write here too (days/{date}.journal).
+const dayName = d => `${DOW[(parse(d).getDay()+6)%7]} ${shortDate(d)}`;
+function viewJournal() {
+  const t0 = today(), d = S.jday || t0, v = dayDoc(d).journal || '';
+  const all = [...S.days.entries()].filter(([x, doc]) => doc.journal && x !== d).sort((p, q) => p[0] < q[0] ? 1 : -1);
+  let month = '', list = '';
+  for (const [x, doc] of all) {
+    const m = parse(x).toLocaleDateString('en-GB', { month:'long', year:'numeric' });
+    if (m !== month) { list += `<h3>${m}</h3>`; month = m; }
+    list += `<article class="jentry"><button class="jdate" data-act="jday" data-day="${x}">${x === t0 ? 'Today' : dayName(x)}</button><p>${esc(doc.journal)}</p></article>`;
+  }
+  return `<div class="stack jcol"><section class="card"><h2>${d === t0 ? 'Today' : dayName(d)} <span>${d === t0 ? dayName(d) : 'editing an earlier day'}</span></h2>
     <label class="small muted" for="journal">A few lines about the day</label><textarea id="journal" data-journal="${d}" placeholder="What happened, how it felt, what to change">${esc(v)}</textarea>
-    ${earlier.map(x => `<div class="jprev"><b>${shortDate(x)}</b><p>${esc(dayDoc(x).journal)}</p></div>`).join('')}</section>`;
+    ${d !== t0 ? '<button class="btn" data-act="jday" data-day="">Back to today</button>' : ''}</section>
+    <section class="card"><h2>Earlier entries <span>${all.length}</span></h2>${list || '<p class="muted small">No entries yet. Your evening check-in writes here too.</p>'}</section></div>`;
 }
 const H_PX = 58;
 // Tasks whose times overlap share the width, side by side, so none is hidden under another.
@@ -449,7 +458,6 @@ function viewToday() {
       ${alertsHtml(d)}
       <section class="card"><h2>This week <span>${shortDate(S.week)}–${shortDate(addDays(S.week,6))}</span></h2>${bars(scorecard(monday(d)))}</section>
       <section class="card"><h2>${activeYear(d)} <span>year progress</span></h2>${bars(yearGoals(activeYear(d)).map(g => { const p = goalProgress(g); return [g.short || g.title, p.v, p.max, p.u]; }))}${yearGoals(activeYear(d)).length ? '' : '<p class="muted small">No year goals yet. Add them in the Year tab.</p>'}</section>
-      ${journalCard(d)}
     </div></div>`;
 }
 
@@ -907,11 +915,11 @@ function doRender() {
   rq = 0;
   const v = $('view'), a = document.activeElement, keep = a && a.id && v.contains(a) && /INPUT|TEXTAREA/.test(a.tagName) ? { id:a.id, val:a.value, s:a.selectionStart, e:a.selectionEnd } : null;
   const area = S.view.startsWith('area-') ? areaOf(S.view.slice(5)) : null;
-  const titles = { today: longDate(S.day), week:'Week', month:'Month', year:'Year', areas:'Areas', settings:'Settings' };
+  const titles = { today: longDate(S.day), week:'Week', month:'Month', year:'Year', journal:'Journal', areas:'Areas', settings:'Settings' };
   $('title').textContent = area ? area.name : titles[S.view] || '';
   $('daynav').hidden = !(S.view === 'today' || area);
   const own = activeAreas().filter(a => a.tab), more = activeAreas().length > Math.min(own.length, 4);
-  const tabs = [['today','Today'],['week','Week'],['month','Month'],['year','Year'], ...own.slice(0, 4).map(a => ['area-' + a.id, a.name]), ...(more ? [['areas','Areas']] : [])];
+  const tabs = [['today','Today'],['week','Week'],['month','Month'],['year','Year'],['journal','Journal'], ...own.slice(0, 4).map(a => ['area-' + a.id, a.name]), ...(more ? [['areas','Areas']] : [])];
   const navHtml = tabs.map(([v,n]) => `<button data-v="${esc(v)}">${esc(n)}</button>`).join('');
   if ($('tabs').innerHTML !== navHtml) $('tabs').innerHTML = navHtml;
   $('planTom').hidden = !(S.view === 'today' && S.day === today() && new Date().getHours() >= 17);
@@ -920,7 +928,7 @@ function doRender() {
   const up = dayDoc(today()).wake; $('up').textContent = up ? `Up at ${up}` : "I'm up"; $('up').classList.toggle('soft', !!up);
   $('up').hidden = !!up && new Date().getHours() >= 12;
   if (S.mode === 'loading') { v.innerHTML = '<p class="muted">Loading your plan…</p>'; return; }
-  v.innerHTML = area ? viewArea(area.id) : ({ today:viewToday, week:viewWeek, month:viewMonth, year:viewYear, areas:viewAreas, settings:viewSettings }[S.view] || viewToday)();
+  v.innerHTML = area ? viewArea(area.id) : ({ today:viewToday, week:viewWeek, month:viewMonth, year:viewYear, journal:viewJournal, areas:viewAreas, settings:viewSettings }[S.view] || viewToday)();
   drawCharts();
   if (keep) { const el = $(keep.id); if (el) { el.value = keep.val; el.focus(); try { el.setSelectionRange(keep.s, keep.e); } catch(e) {} } }
 }
@@ -1069,6 +1077,7 @@ document.addEventListener('click', e => {
   if (a === 'leftall') { S.leftAll = !S.leftAll; return render(); }
   if (a === 'skipwelcome') { S.skipWelcome = true; return render(); }
   if (a === 'advanced') { S.adv = !S.adv; window.scrollTo(0, 0); return render(); }
+  if (a === 'jday') { S.jday = b.dataset.day || null; render(); return window.scrollTo(0, 0); }
   if (a === 'menu') return taskMenu(id);
   if (a === 'carry') return patch('tasks', id, { date: b.dataset.to, start: null, scope:null, period:null, byUser:true }, { label: `Moved to ${b.dataset.to === today() ? 'today' : 'tomorrow'}. Drag it onto a time.` });
   if (a === 'add') return editTask(null, b.dataset.date ? { date:b.dataset.date, start:null } : { scope:b.dataset.scope, period:b.dataset.period });
@@ -1213,7 +1222,7 @@ document.addEventListener('pointercancel', e => endDrag(e, true));
 document.addEventListener('contextmenu', e => { if (D) e.preventDefault(); });
 
 /* ---------- routing ---------- */
-const VIEWS = ['today','week','month','year','areas','settings'];
+const VIEWS = ['today','week','month','year','journal','areas','settings'];
 function route() { const h = location.hash.slice(1); S.view = VIEWS.includes(h) || h.startsWith('area-') ? h : 'today'; if (S.view === 'week' && !S.weekSet) S.week = monday(S.day); render(); window.scrollTo(0, 0); }
 addEventListener('hashchange', route);
 setInterval(() => { if (S.view === 'today' && S.day === today()) render(); }, 60000);

@@ -258,7 +258,10 @@ nav.tabs::-webkit-scrollbar{display:none}
 .t.ov .rs{right:30px;width:28px}
 .t small em{font-style:normal;color:var(--must);font-weight:500}
 /* journal */
-#journal{width:100%;min-height:96px;margin-top:4px}
-.jprev{margin-top:12px;font-size:14px}
-.jprev b{display:block;color:var(--muted);font-weight:500;font-size:13px}
-.jprev p{margin:2px 0 0;white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.jcol{max-width:720px}
+#journal{width:100%;min-height:140px;margin:4px 0 8px}
+.jcol h3{margin:18px 0 6px;font-size:14px;color:var(--muted);font-weight:500}
+.jcol h3:first-of-type{margin-top:4px}
+.jentry{padding:10px 0;border-top:1px solid var(--line)}
+.jdate{min-height:32px;padding:0;font-weight:600;color:var(--accent-ink);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}
+.jentry p{margin:2px 0 0;white-space:pre-wrap;font-size:15px;line-height:1.5}
