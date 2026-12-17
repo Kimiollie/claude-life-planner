@@ -122,6 +122,8 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { ap
 /* ---------- queries ---------- */
 const allTasks = () => [...S.tasks.entries()].map(([id,t]) => ({ id, ...t }));
 const tasksOn = d => allTasks().filter(t => t.date === d).sort((a,b) => (a.start ?? 9999) - (b.start ?? 9999) || (a.order||0)-(b.order||0));
+const CARRY_KINDS = new Set(['work','app','other']);
+const leftovers = () => { const t0 = today(), from = addDays(t0, -14); return allTasks().filter(t => t.date && t.date < t0 && t.date >= from && !t.done && CARRY_KINDS.has(t.kind || 'work')).sort((a,b) => a.date > b.date ? 1 : a.date < b.date ? -1 : (a.start ?? 9999) - (b.start ?? 9999)); };
 const weekDates = w => [0,1,2,3,4,5,6].map(i => addDays(w, i));
 function pool(scope, period) {
   return allTasks().filter(t => !t.date && t.scope === scope && (t.period === period || (t.period < period && !t.done)))
@@ -282,6 +284,16 @@ function poolsHtml() {
 }
 
 /* ---------- views ---------- */
+function leftHtml(d) {
+  if (d < today()) return '';
+  const list = leftovers(); if (!list.length) return '';
+  const tom = addDays(today(), 1);
+  return `<section class="card left hide-focus"><h2>Not done yet <span>${list.length} from earlier days · drag or tap</span></h2><ul class="list">${(S.leftAll ? list : list.slice(0, 3)).map(t => `<li class="item" data-drag="${esc(t.id)}" data-task="${esc(t.id)}">
+    <button class="ck" data-act="toggle" data-id="${esc(t.id)}" aria-label="Done: ${esc(t.title)}"><i></i></button>
+    <span class="tx">${esc(t.title)}<small>${DOW[(parse(t.date).getDay()+6)%7]} ${parse(t.date).getDate()}</small></span>
+    <button class="btn mini" data-act="carry" data-id="${esc(t.id)}" data-to="${today()}">Today</button><button class="btn mini" data-act="carry" data-id="${esc(t.id)}" data-to="${tom}">Tomorrow</button>
+    <button class="more" data-act="menu" data-id="${esc(t.id)}" aria-label="Options for ${esc(t.title)}">⋯</button></li>`).join('')}</ul>${list.length > 3 ? `<button class="add" data-act="leftall">${S.leftAll ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}</section>`;
+}
 const H_PX = 58;
 function viewToday() {
   const d = S.day, ts = tasksOn(d), timed = ts.filter(t => t.start != null), any = ts.filter(t => t.start == null);
@@ -303,14 +315,14 @@ function viewToday() {
   const done = ts.filter(t => t.done).length;
   return `<div class="grid3">
     <aside class="card pool hide-focus">${poolsHtml()}</aside>
-    <section class="card">
-      <h2>Today <span>${done} of ${ts.length} done · ${round1(workMin(ts)/60)} h work</span></h2>
+    <div class="stack">${leftHtml(d)}<section class="card">
+      <h2>${d === today() ? 'Today' : d === addDays(today(),1) ? 'Tomorrow' : shortDate(d)} <span>${done} of ${ts.length} done · ${round1(workMin(ts)/60)} h work</span></h2>
       ${must ? `<div class="mustline">★ Must happen: <span>${esc(must.title)}</span></div>` : `<div class="muted small" style="margin-bottom:12px">Tip: mark one task as "must happen" in its ⋯ menu.</div>`}
       <div class="tl" id="tl" data-drop="tl" data-date="${d}" data-h0="${h0}" style="height:${(h1-h0)*H_PX}px">${tl}</div>
       <h3>Anytime today</h3>
       <ul class="list dropzone" data-drop="day" data-date="${d}">${any.map(t => itemHtml(t)).join('') || '<li class="muted small">Drop tasks here for no fixed time</li>'}</ul>
       <button class="add" data-act="add" data-date="${d}">+ Add task</button>
-    </section>
+    </section></div>
     <div class="stack hide-focus">
       ${alertsHtml(d)}
       <section class="card"><h2>This week <span>${shortDate(S.week)}–${shortDate(addDays(S.week,6))}</span></h2>${bars(scorecard(monday(d)))}</section>
@@ -481,6 +493,7 @@ function doRender() {
   const titles = { today: longDate(S.day), week:'Week', month:'Month', year:'Year', fitness:'Fitness', settings:'Settings' };
   $('title').textContent = titles[S.view];
   $('daynav').hidden = !(S.view === 'today' || S.view === 'fitness');
+  $('planTom').hidden = !(S.view === 'today' && S.day === today() && new Date().getHours() >= 17);
   $('visionLine').textContent = S.settings.vision || '';
   document.querySelectorAll('nav.tabs button').forEach(b => b.dataset.v === S.view ? b.setAttribute('aria-current','page') : b.removeAttribute('aria-current'));
   const up = dayDoc(today()).wake; $('up').textContent = up ? `Up at ${up}` : "I'm up"; $('up').classList.toggle('soft', !!up);
@@ -612,7 +625,9 @@ document.addEventListener('click', e => {
   if (b.dataset.v) { location.hash = b.dataset.v; return; }
   const a = b.dataset.act, id = b.dataset.id;
   if (a === 'toggle') { const t = S.tasks.get(id); return patch('tasks', id, { done: !t.done }, { undo:false }); }
+  if (a === 'leftall') { S.leftAll = !S.leftAll; return render(); }
   if (a === 'menu') return taskMenu(id);
+  if (a === 'carry') return patch('tasks', id, { date: b.dataset.to, start: null, scope:null, period:null, byUser:true }, { label: `Moved to ${b.dataset.to === today() ? 'today' : 'tomorrow'}. Drag it onto a time.` });
   if (a === 'add') return editTask(null, b.dataset.date ? { date:b.dataset.date, start:null } : { scope:b.dataset.scope, period:b.dataset.period });
   if (a === 'gtoggle') { const g = S.goals.get(id); return patch('goals', id, { done: !g.done }, { label: g.done ? 'Reopened' : 'Done' }); }
   if (a === 'gmenu') return goalMenu(id);
@@ -637,6 +652,7 @@ document.addEventListener('click', e => {
 });
 $('up').addEventListener('click', () => { if (dayDoc(today()).wake) return wakeDialog(); const n = new Date(); patchDay(today(), { wake: `${pad(n.getHours())}:${pad(n.getMinutes())}` }); toast('Good morning. Time saved.'); });
 $('focusBtn').addEventListener('click', e => { S.focus = !S.focus; document.body.classList.toggle('focus', S.focus); e.currentTarget.setAttribute('aria-pressed', S.focus); if (S.focus && S.view !== 'today') location.hash = 'today'; });
+$('planTom').onclick = () => { S.day = addDays(today(), 1); S.week = monday(S.day); render(); };
 $('prevDay').onclick = () => { S.day = addDays(S.day, -1); S.week = monday(S.day); render(); };
 $('nextDay').onclick = () => { S.day = addDays(S.day, 1); S.week = monday(S.day); render(); };
 $('title').addEventListener('dblclick', () => { S.day = today(); S.week = monday(S.day); render(); });
