@@ -38,7 +38,7 @@ A daily, weekly, monthly and yearly goal tracker and dashboard built in Claude, 
 ## How it works
 
 The app is a Claude artifact: one web page with its own private database inside your Claude account.
-See [docs/design.md](docs/design.md) and [docs/data-model.md](docs/data-model.md).
+See [docs/architecture.md](docs/architecture.md) for how the parts fit together, [docs/data-model.md](docs/data-model.md) for the data, and [docs/design.md](docs/design.md) for the look.
 
 ```
 app/
