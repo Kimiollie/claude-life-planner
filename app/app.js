@@ -288,7 +288,7 @@ function leftHtml(d) {
   if (d < today()) return '';
   const list = leftovers(); if (!list.length) return '';
   const tom = addDays(today(), 1);
-  return `<section class="card left hide-focus"><h2>Not done yet <span>${list.length} from earlier days · drag or tap</span></h2><ul class="list">${(S.leftAll ? list : list.slice(0, 3)).map(t => `<li class="item" data-drag="${esc(t.id)}" data-task="${esc(t.id)}">
+  return `<section class="card left hide-focus"><h2>Not done yet <span>${list.length} from earlier days</span></h2><ul class="list">${(S.leftAll ? list : list.slice(0, 3)).map(t => `<li class="item" data-drag="${esc(t.id)}" data-task="${esc(t.id)}">
     <button class="ck" data-act="toggle" data-id="${esc(t.id)}" aria-label="Done: ${esc(t.title)}"><i></i></button>
     <span class="tx">${esc(t.title)}<small>${DOW[(parse(t.date).getDay()+6)%7]} ${parse(t.date).getDate()}</small></span>
     <button class="btn mini" data-act="carry" data-id="${esc(t.id)}" data-to="${today()}">Today</button><button class="btn mini" data-act="carry" data-id="${esc(t.id)}" data-to="${tom}">Tomorrow</button>
@@ -314,8 +314,8 @@ function viewToday() {
   if (d === today()) { const n = new Date(), nm = n.getHours()*60 + n.getMinutes(); if (nm >= h0*60 && nm <= h1*60) tl += `<div class="now" style="top:${(nm-h0*60)/60*H_PX}px"></div>`; }
   const done = ts.filter(t => t.done).length;
   return `<div class="grid3">
-    <aside class="card pool hide-focus">${poolsHtml()}</aside>
-    <div class="stack">${leftHtml(d)}<section class="card">
+    <aside class="stack pool hide-focus">${leftHtml(d)}<section class="card">${poolsHtml()}</section></aside>
+    <div class="stack"><section class="card">
       <h2>${d === today() ? 'Today' : d === addDays(today(),1) ? 'Tomorrow' : shortDate(d)} <span>${done} of ${ts.length} done · ${round1(workMin(ts)/60)} h work</span></h2>
       ${must ? `<div class="mustline">★ Must happen: <span>${esc(must.title)}</span></div>` : `<div class="muted small" style="margin-bottom:12px">Tip: mark one task as "must happen" in its ⋯ menu.</div>`}
       <div class="tl" id="tl" data-drop="tl" data-date="${d}" data-h0="${h0}" style="height:${(h1-h0)*H_PX}px">${tl}</div>

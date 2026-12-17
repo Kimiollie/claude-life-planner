@@ -43,8 +43,8 @@ main{max-width:1240px;margin:0 auto;padding:10px 16px 90px}
 .btn.danger{color:var(--warn)}
 .add{width:100%;border:1px dashed var(--line);color:var(--muted);margin-top:8px}
 
-/* order on phone: today first */
-.pool{order:3}@media(min-width:960px){.pool{order:0}}
+/* order on phone: today, then leftovers and lists, then scorecards */
+.pool{order:1}.grid3>.stack:last-child{order:2}@media(min-width:960px){.pool,.grid3>.stack:last-child{order:0}}
 
 /* pool lists */
 .list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
@@ -73,7 +73,7 @@ main{max-width:1240px;margin:0 auto;padding:10px 16px 90px}
 .t.done{opacity:.55}.t.done strong{text-decoration:line-through}
 .t .ck{position:absolute;left:4px;top:50%;transform:translateY(-50%)}
 .t .more{position:absolute;right:2px;top:50%;transform:translateY(-50%)}
-.t .rs{position:absolute;left:30%;right:30%;bottom:0;height:10px;cursor:ns-resize;touch-action:none}
+.t .rs{position:absolute;right:44px;width:44px;bottom:0;height:12px;cursor:ns-resize;touch-action:none}
 .t .rs::after{content:"";display:block;width:28px;height:3px;border-radius:2px;background:var(--muted);opacity:.5;margin:4px auto 0}
 .t.swap-hot{outline:2px solid var(--accent-ink)}
 .now{position:absolute;left:-8px;right:0;height:0;border-top:2px solid var(--warn);z-index:2;pointer-events:none}
@@ -176,5 +176,6 @@ main{max-width:1240px;margin:0 auto;padding:10px 16px 90px}
 body.focus .hide-focus{display:none!important}
 body.focus .tl .t:not(.must):not(.next){opacity:.15}
 .btn.mini{min-height:36px;padding:0 10px;font-size:13px;flex:none}
-.left .item{flex-wrap:wrap}
-@media(max-width:420px){.left .tx{flex-basis:calc(100% - 90px)}}
+.left .item{flex-wrap:wrap;padding:6px}
+.left .tx{flex-basis:calc(100% - 50px)}
+.left .item{gap:4px}
