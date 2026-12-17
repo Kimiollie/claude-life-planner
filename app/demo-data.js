@@ -69,7 +69,8 @@ const kg = [78.2, 78, 77.9, 77.6, 77.8, 77.5, 77.3, 77.2, 77.4, 77.1, 77, 76.9, 
 kg.forEach((v, i) => { seed['days/' + day(i - kg.length + 1)] = { kg: v, wake: i % 3 ? '07:20' : '08:10', food: i > 10 ? 'Rice, vegetables and fish; fruit' : '' }; });
 
 function makeDb() {
-  const store = new Map(Object.entries(JSON.parse(JSON.stringify(seed))));
+  // ?new starts with an empty planner, to try the welcome screen and the setup interview.
+  const store = /[?&]new\b/.test(location.search) ? new Map() : new Map(Object.entries(JSON.parse(JSON.stringify(seed))));
   const listeners = new Set();
   const snapDoc = (path) => ({ id: path.split('/').pop(), exists: store.has(path), data: () => store.get(path), metadata: { fromCache: false, hasPendingWrites: false } });
   const notify = () => listeners.forEach(fn => fn());

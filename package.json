@@ -1,0 +1,15 @@
+{
+  "name": "claude-life-planner",
+  "private": true,
+  "description": "A day, week, month and year planner dashboard built as a Claude artifact.",
+  "scripts": {
+    "serve": "npx --yes http-server app -p 8000 -c-1 -s",
+    "test": "playwright test",
+    "screenshots": "playwright test --project=screenshots"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "http-server": "^14.1.1"
+  },
+  "license": "MIT"
+}

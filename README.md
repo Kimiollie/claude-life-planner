@@ -4,6 +4,10 @@ A daily, weekly, monthly and yearly goal tracker and dashboard built in Claude, 
 
 > Unofficial project, not made by Anthropic. Work in progress.
 
+**[Try the live demo](https://kimiollie.github.io/claude-life-planner/)** with a made-up person, or **[start empty](https://kimiollie.github.io/claude-life-planner/?new)** to try the setup interview (scripted in the demo). Nothing you do in the demo is saved.
+
+![Today: a timeline of the day, lists to plan from, and this week's progress](docs/screenshots/today.png)
+
 ## What it does
 
 - **Today:** a timeline of your day. Drag tasks to change the time, drag the bottom edge to change the length, and drop one task on another to swap them. One task is marked "must happen".
@@ -17,6 +21,19 @@ A daily, weekly, monthly and yearly goal tracker and dashboard built in Claude, 
 - **Your colors:** 8 presets or any color you pick, light, dark or auto. Text contrast is fixed automatically.
 - **Connectors:** counts rows in your Google Sheets and copies timed tasks to Google Calendar.
 - **Check-ins:** Claude's scheduled tasks plan the next day and week with you and save straight into the app.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Week board](docs/screenshots/week.png) | ![Year priorities](docs/screenshots/year.png) |
+| **Week:** drag tasks between days | **Year:** priorities and the next step for each |
+| ![An area with trackers](docs/screenshots/area.png) | ![Setup with Claude](docs/screenshots/setup.png) |
+| **Areas:** your own trackers, like weight or workouts | **Setup:** Claude asks a few questions and suggests a plan |
+| ![Dark mode](docs/screenshots/today-dark.png) | ![Welcome screen](docs/screenshots/welcome.png) |
+| **Dark mode** and 8 colors, or your own | **Welcome:** what a new user sees first |
+
+<p align="center"><img src="docs/screenshots/phone.png" width="300" alt="Today on a phone"></p>
 
 ## How it works
 
@@ -34,6 +51,7 @@ docs/            design and data model
 skill/           the setup skill: interview, build, check-ins
 prompts/         check-in templates with placeholders
 scripts/         check that blocks private data from being committed
+tests/           end-to-end tests and the screenshot script
 ```
 
 ## Try the demo
@@ -41,9 +59,18 @@ scripts/         check that blocks private data from being committed
 Run a local server in `app/` and open the page. Outside Claude it loads the demo person and saves nothing.
 
 ```
-cd app
-python3 -m http.server 8000
-# open http://localhost:8000
+npm install
+npm run serve
+# open http://localhost:8000, or http://localhost:8000/?new to start empty
+```
+
+## Tests
+
+```
+npm install
+npx playwright install chromium
+npm test                 # drag, swap, undo, resize, setup interview, phone layout
+npm run screenshots      # rebuilds docs/screenshots from the demo person
 ```
 
 ## Use it in Claude
