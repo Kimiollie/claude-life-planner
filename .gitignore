@@ -1,0 +1,9 @@
+# Private data: never commit
+.private-terms
+config.json
+data/
+*.export.json
+
+# System
+.DS_Store
+node_modules/
