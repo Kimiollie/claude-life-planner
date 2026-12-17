@@ -247,3 +247,8 @@ nav.tabs::-webkit-scrollbar{display:none}
 .hist small{font-size:11px;color:var(--muted)}
 .card h3{margin-top:12px}
 .hist span.none{background:var(--line)}
+/* overlapping tasks sit side by side, with a dashed amber edge and a note */
+.t.ov{border:1px dashed var(--must);padding-right:30px;padding-left:38px}
+.t.ov .more{width:28px}
+.t.ov .rs{right:30px;width:28px}
+.t small em{font-style:normal;color:var(--must);font-weight:500}

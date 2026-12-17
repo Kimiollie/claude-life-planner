@@ -380,6 +380,22 @@ function leftHtml(d) {
     <button class="more" data-act="menu" data-id="${esc(t.id)}" aria-label="Move or change ${esc(t.title)}">⋯</button></li>`).join('')}</ul><p class="muted small">Drag onto a day, or tap ⋯ to move.</p>${list.length > 3 ? `<button class="add" data-act="leftall">${S.leftAll ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}</div>`;
 }
 const H_PX = 58;
+// Tasks whose times overlap share the width, side by side, so none is hidden under another.
+// Returns id -> {col, n}: the task's column and how many columns its group has.
+function overlapLanes(timed) {
+  const out = new Map(), end = t => t.start + (t.minutes || 60);
+  const sorted = [...timed].sort((a, b) => a.start - b.start || end(b) - end(a));
+  let group = [], cols = [], groupEnd = -1;
+  const close = () => { for (const g of group) out.set(g.t.id, { col: g.col, n: cols.length }); group = []; cols = []; };
+  for (const t of sorted) {
+    if (group.length && t.start >= groupEnd) close();
+    let col = cols.findIndex(e => e <= t.start);
+    if (col < 0) { col = cols.length; cols.push(0); }
+    cols[col] = end(t); group.push({ t, col }); groupEnd = Math.max(groupEnd, end(t));
+  }
+  close();
+  return out;
+}
 const isNew = () => !activeAreas().length && !goalsList().length && !S.tasks.size && !S.skipWelcome;
 function welcomeHtml() {
   return `<section class="card welcome"><h2>Welcome to your planner</h2>
@@ -398,11 +414,13 @@ function viewToday() {
   const firstOpen = timed.find(t => !t.done && !t.must);
   let tl = '';
   for (let x = h0; x <= h1; x++) tl += `<div class="hr" style="top:${(x-h0)*H_PX}px"><b>${x}:00</b></div>`;
+  const lane = overlapLanes(timed);
   for (const t of timed) {
     const top = (t.start - h0*60)/60*H_PX, hgt = Math.max(30, (t.minutes||60)/60*H_PX - 4), short = hgt < 44;
-    tl += `<div class="t${short?' short':''}${t.must?' must':''}${t.done?' done':''}${firstOpen && t.id===firstOpen.id?' next':''}" data-drag="${esc(t.id)}" data-task="${esc(t.id)}" style="top:${top+2}px;height:${hgt}px">
+    const L = lane.get(t.id), side = L.n > 1 ? `left:calc(${L.col} * (100% + 4px) / ${L.n});width:calc((100% - ${(L.n-1)*4}px) / ${L.n});right:auto;` : '';
+    tl += `<div class="t${short?' short':''}${t.must?' must':''}${t.done?' done':''}${L.n > 1 ? ' ov' : ''}${firstOpen && t.id===firstOpen.id?' next':''}" data-drag="${esc(t.id)}" data-task="${esc(t.id)}" style="top:${top+2}px;height:${hgt}px;${side}"${L.n > 1 ? ' title="Overlaps another task"' : ''}>
       <button class="ck" data-act="toggle" data-id="${esc(t.id)}" aria-label="Done: ${esc(t.title)}"><i></i></button>
-      <strong>${esc(t.title)}${short ? ` <small>${hm(t.start)}</small>` : ''}</strong>${!short ? `<small>${hm(t.start)}–${hm(t.start+(t.minutes||60))}${t.place?' · '+esc(t.place):''}</small>` : ''}
+      <strong>${esc(t.title)}${short ? ` <small>${hm(t.start)}</small>` : ''}</strong>${!short ? `<small>${L.n > 1 ? '<em>Overlaps</em> · ' : ''}${hm(t.start)}–${hm(t.start+(t.minutes||60))}${t.place?' · '+esc(t.place):''}</small>` : ''}
       <button class="more" data-act="menu" data-id="${esc(t.id)}" aria-label="Options for ${esc(t.title)}">⋯</button>
       ${hgt >= 40 ? '<span class="rs" aria-hidden="true"></span>' : ''}</div>`;
   }

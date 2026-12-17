@@ -17,7 +17,7 @@ async function drag(page, from, to) {
   await page.mouse.up();
 }
 const center = b => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
-const timeOf = async (page, title) => (await page.locator('#tl .t', { hasText: title }).locator('small').first().innerText()).split('–')[0];
+const timeOf = async (page, title) => (await page.locator('#tl .t', { hasText: title }).locator('small').first().innerText()).match(/\d{1,2}:\d{2}/)[0];
 
 test('the app loads without errors', async ({ page }) => {
   const errors = await open(page);
@@ -78,6 +78,21 @@ test('drag the bottom edge to make a task longer', async ({ page }) => {
   await page.mouse.up();
   await expect(page.locator('#toast')).toContainText('Length: 120 min');
   await expect(t.locator('small').first()).not.toHaveText(before);
+});
+
+test('overlapping tasks sit side by side, none hidden', async ({ page }) => {
+  await open(page);
+  await page.locator('.card [data-act=add][data-date]').click();
+  await page.fill('#f-title', 'Overlap test');
+  await page.fill('#f-start', '12:00');
+  await page.locator('#tf button[type=submit]').click();
+  const a = page.locator('#tl .t', { hasText: 'Overlap test' }), b = page.locator('#tl .t', { hasText: 'Lunch' });
+  await expect(a).toHaveClass(/ov/);
+  await expect(b).toHaveClass(/ov/);
+  const [ba, bb] = [await a.boundingBox(), await b.boundingBox()];
+  expect(ba.x + ba.width <= bb.x + 1 || bb.x + bb.width <= ba.x + 1).toBe(true);
+  await b.locator('[data-act=toggle]').click();
+  await expect(b).toHaveClass(/done/);
 });
 
 test('month shows open milestones before done ones', async ({ page }) => {
