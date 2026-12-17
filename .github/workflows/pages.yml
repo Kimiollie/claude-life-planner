@@ -24,6 +24,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      # Give each file a new address per commit, so browsers load the new version at once.
+      - name: Cache-busting
+        run: |
+          v="${GITHUB_SHA::7}"
+          sed -i -E "s/(href|src)=\"(tokens\.css|styles\.css|app\.js)\"/\1=\"\2?v=$v\"/g" app/index.html
+          sed -i "s#'./demo-data.js'#'./demo-data.js?v=$v'#" app/app.js
+          grep -n "?v=" app/index.html app/app.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: app
