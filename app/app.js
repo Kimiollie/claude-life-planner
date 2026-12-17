@@ -276,11 +276,11 @@ function itemHtml(t, extra = '') {
     <span class="tx">${t.must?'★ ':''}${esc(t.title)}${extra}${meta||from ? `<small>${esc(meta)}${from}</small>` : ''}</span>
     <button class="more" data-act="menu" data-id="${esc(t.id)}" aria-label="Options for ${esc(t.title)}">⋯</button></li>`;
 }
-function poolsHtml() {
+function poolsHtml(d) {
   const W = S.week, M = monthOf(S.day), Y = yearOf(S.day);
   const sec = (label, scope, period) => `<h3>${label}</h3><ul class="list dropzone" data-drop="pool" data-scope="${scope}" data-period="${period}">${pool(scope, period).map(t => itemHtml(t)).join('') || '<li class="muted small">Drop tasks here</li>'}</ul>
     <button class="add" data-act="add" data-scope="${scope}" data-period="${period}">+ Add</button>`;
-  return `<h2>To plan <span>drag onto a day</span></h2>${sec('This week','week',W)}${sec('This month','month',M)}${sec('This year','year',Y)}`;
+  return `<h2>To plan <span>drag onto a day</span></h2>${d ? leftHtml(d) : ''}${sec('This week','week',W)}${sec('This month','month',M)}${sec('This year','year',Y)}`;
 }
 
 /* ---------- views ---------- */
@@ -288,11 +288,11 @@ function leftHtml(d) {
   if (d < today()) return '';
   const list = leftovers(); if (!list.length) return '';
   const tom = addDays(today(), 1);
-  return `<section class="card left hide-focus"><h2>Not done yet <span>${list.length} from earlier days</span></h2><ul class="list">${(S.leftAll ? list : list.slice(0, 3)).map(t => `<li class="item" data-drag="${esc(t.id)}" data-task="${esc(t.id)}">
+  return `<div class="left"><h3>Not done yet (${list.length})</h3><ul class="list">${(S.leftAll ? list : list.slice(0, 3)).map(t => `<li class="item" data-drag="${esc(t.id)}" data-task="${esc(t.id)}">
     <button class="ck" data-act="toggle" data-id="${esc(t.id)}" aria-label="Done: ${esc(t.title)}"><i></i></button>
     <span class="tx">${esc(t.title)}<small>${DOW[(parse(t.date).getDay()+6)%7]} ${parse(t.date).getDate()}</small></span>
     <button class="btn mini" data-act="carry" data-id="${esc(t.id)}" data-to="${today()}">Today</button><button class="btn mini" data-act="carry" data-id="${esc(t.id)}" data-to="${tom}">Tomorrow</button>
-    <button class="more" data-act="menu" data-id="${esc(t.id)}" aria-label="Options for ${esc(t.title)}">⋯</button></li>`).join('')}</ul>${list.length > 3 ? `<button class="add" data-act="leftall">${S.leftAll ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}</section>`;
+    <button class="more" data-act="menu" data-id="${esc(t.id)}" aria-label="Options for ${esc(t.title)}">⋯</button></li>`).join('')}</ul>${list.length > 3 ? `<button class="add" data-act="leftall">${S.leftAll ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}</div>`;
 }
 const H_PX = 58;
 function viewToday() {
@@ -314,7 +314,7 @@ function viewToday() {
   if (d === today()) { const n = new Date(), nm = n.getHours()*60 + n.getMinutes(); if (nm >= h0*60 && nm <= h1*60) tl += `<div class="now" style="top:${(nm-h0*60)/60*H_PX}px"></div>`; }
   const done = ts.filter(t => t.done).length;
   return `<div class="grid3">
-    <aside class="stack pool hide-focus">${leftHtml(d)}<section class="card">${poolsHtml()}</section></aside>
+    <aside class="card pool hide-focus">${poolsHtml(d)}</aside>
     <div class="stack"><section class="card">
       <h2>${d === today() ? 'Today' : d === addDays(today(),1) ? 'Tomorrow' : shortDate(d)} <span>${done} of ${ts.length} done · ${round1(workMin(ts)/60)} h work</span></h2>
       ${must ? `<div class="mustline">★ Must happen: <span>${esc(must.title)}</span></div>` : `<div class="muted small" style="margin-bottom:12px">Tip: mark one task as "must happen" in its ⋯ menu.</div>`}

@@ -176,6 +176,7 @@ main{max-width:1240px;margin:0 auto;padding:10px 16px 90px}
 body.focus .hide-focus{display:none!important}
 body.focus .tl .t:not(.must):not(.next){opacity:.15}
 .btn.mini{min-height:36px;padding:0 10px;font-size:13px;flex:none}
+.left h3{color:var(--warn)!important;margin-top:4px!important}
 .left .item{flex-wrap:wrap;padding:6px}
 .left .tx{flex-basis:calc(100% - 50px)}
 .left .item{gap:4px}
