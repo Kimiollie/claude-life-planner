@@ -978,15 +978,24 @@ function editTask(id, defaults = {}) {
 }
 function taskMenu(id) {
   const t = S.tasks.get(id); if (!t) return;
-  const base = t.date || S.day, w = monday(base), wd = weekDates(w);
-  const opts = [['today','Today'],['tomorrow','Tomorrow'], ...wd.map((d,i) => ['d:'+d, `${DOW[i]} ${parse(d).getDate()}`]), ['sep'], ['week','This week (no day)'], ['nextweek','Next week'], ['month','This month'], ['nextmonth','Next month'], ['year','This year'], ['sep'], ['must', t.must ? 'Remove "must happen"' : 'Mark as must happen'], ['edit','Edit'], ['delete','Delete']];
-  sheet(`<h2>${esc(t.title)}</h2><div class="menu">${opts.map(([k,n]) => k === 'sep' ? '<div class="sep"></div>' : `<button data-m="${k}">${esc(n)}</button>`).join('')}</div>`, s => {
+  const base = t.date || S.day, t0 = today();
+  // One row of the next 7 days (from today, or from the task's week if that is later), then one row of lists.
+  const from = monday(base) > t0 ? monday(base) : t0, days = [0,1,2,3,4,5,6].map(i => addDays(from, i));
+  const dayLabel = d => d === t0 ? 'Today' : `${DOW[(parse(d).getDay()+6)%7]} ${parse(d).getDate()}`;
+  const lists = [['week','This week'], ['nextweek','Next week'], ['month','This month'], ['nextmonth','Next month'], ['year','This year']];
+  const inList = k => ({ week: t.scope==='week' && t.period===monday(base), nextweek: t.scope==='week' && t.period===addDays(monday(base),7), month: t.scope==='month' && t.period===monthOf(base), nextmonth: t.scope==='month' && t.period===addMonths(monthOf(base),1), year: t.scope==='year' })[k] && !t.date;
+  sheet(`<h2>${esc(t.title)}</h2>
+    <p class="small muted mlabel">Move to a day</p>
+    <div class="chips days">${days.map(d => `<button data-m="d:${d}" aria-pressed="${t.date===d}">${dayLabel(d)}</button>`).join('')}</div>
+    <p class="small muted mlabel">Move to a list (no day)</p>
+    <div class="chips">${lists.map(([k,n]) => `<button data-m="${k}" aria-pressed="${!!inList(k)}">${n}</button>`).join('')}</div>
+    <div class="row mrow"><button class="btn" data-m="must">${t.must ? 'Not a must' : 'Must happen'}</button><button class="btn" data-m="edit">Edit</button><button class="btn danger" data-m="delete">Delete</button></div>`, s => {
     s.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
       const k = b.dataset.m; closeSheet();
-      const late = t.date && t.date < today() && !t.done;
+      const late = t.date && t.date < t0 && !t.done;
       const placeAt = d => ({ date:d, start: late ? null : (t.start ?? null), scope:null, period:null, byUser:true });
       const toPool = (scope, period) => ({ date:null, start:null, scope, period, byUser:true });
-      const map = { today: () => placeAt(today()), tomorrow: () => placeAt(addDays(today(),1)), week: () => toPool('week', monday(base)), nextweek: () => toPool('week', addDays(monday(base),7)),
+      const map = { week: () => toPool('week', monday(base)), nextweek: () => toPool('week', addDays(monday(base),7)),
         month: () => toPool('month', monthOf(base)), nextmonth: () => toPool('month', addMonths(monthOf(base),1)), year: () => toPool('year', yearOf(base)) };
       if (k === 'edit') return editTask(id);
       if (k === 'delete') return put('tasks', id, null, { label:'Task deleted' });

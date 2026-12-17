@@ -52,7 +52,17 @@ test('move a task to tomorrow from its menu', async ({ page }) => {
   await open(page);
   const t = page.locator('#tl .t', { hasText: 'Lunch' });
   await t.locator('[data-act=menu]').click();
-  await page.locator('.sheet [data-m=tomorrow]').click();
+  await expect(page.locator('.sheet .chips.days button')).toHaveCount(7);
+  await expect(page.locator('.sheet .chips.days button').first()).toHaveText('Today');
+  await page.locator('.sheet .chips.days button').nth(1).click();
+  await expect(page.locator('#tl .t', { hasText: 'Lunch' })).toHaveCount(0);
+});
+
+test('move a task to a list from its menu', async ({ page }) => {
+  await open(page);
+  await page.locator('#tl .t', { hasText: 'Lunch' }).locator('[data-act=menu]').click();
+  await page.locator('.sheet [data-m=nextweek]').click();
+  await expect(page.locator('#toast')).toContainText('Moved');
   await expect(page.locator('#tl .t', { hasText: 'Lunch' })).toHaveCount(0);
 });
 
