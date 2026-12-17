@@ -95,6 +95,15 @@ test('overlapping tasks sit side by side, none hidden', async ({ page }) => {
   await expect(b).toHaveClass(/done/);
 });
 
+test('the journal saves and stays after leaving the day', async ({ page }) => {
+  await open(page);
+  await page.fill('#journal', 'Good focus in the morning.');
+  await page.locator('#journal').blur();
+  await page.locator('#tabs button', { hasText: 'Week' }).click();
+  await page.locator('#tabs button', { hasText: 'Today' }).click();
+  await expect(page.locator('#journal')).toHaveValue('Good focus in the morning.');
+});
+
 test('month shows open milestones before done ones', async ({ page }) => {
   await open(page, 'month');
   const done = await page.locator('.goal').evaluateAll(els => els.map(e => e.classList.contains('done')));

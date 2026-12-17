@@ -80,6 +80,7 @@ A priority's progress = done milestones ÷ all milestones linked to it.
 | `well`, `change` | string | Check-in lines: one thing that went well, one small change |
 | `wake` | "HH:MM" | From the "I'm up" button |
 | `hobby` | `[{m, w}]` | Logged hobby minutes and what |
+| `journal` | string | The day's journal. Written in the Journal card on Today, or by the evening and Sunday check-ins, which add new lines after what is there |
 
 ## `feedback/{id}`
 

@@ -15,7 +15,7 @@ These are the scheduled check-ins Claude runs for you. The setup skill (`skill/S
 |---|---|
 | `{NAME}` | Alex |
 | `{SLUG}` | the artifact slug of your planner |
-| `{DOC_TITLE}`, `{DOC_URL}` | your plan and journal doc |
+| `{DOC_TITLE}`, `{DOC_URL}` | your plan doc (year plan, stop list, reviews) |
 | `{ROUTINE_NOTES}` | "gym Mon and Thu before work; walk 30 min on other days" |
 | `{BAD_DAY_RESCUE}` | "leave the house for the library by 9:30" |
 | `{ASK_WEEKLY}` | what the app can't know each week, e.g. "hours slept, paid hours worked" |
