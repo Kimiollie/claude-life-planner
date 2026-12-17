@@ -76,19 +76,6 @@ The planner is a Claude artifact, so it runs in the Claude app. Claude Code can 
 
 Want to change something later? Ask Claude in the app: **Settings → Adjust with Claude**. Want full control? **Settings → Advanced settings** shows every tracker, warning and list.
 
-## Screenshots
-
-| | |
-|---|---|
-| ![Today view](docs/screenshots/today.png) | ![Week board](docs/screenshots/week.png) |
-| **Today:** your timeline, lists to plan from, and the week's progress | **Week:** drag tasks between days |
-| ![Year priorities](docs/screenshots/year.png) | ![An area with trackers](docs/screenshots/area.png) |
-| **Year:** priorities and the next step for each | **Areas:** your own trackers, like weight or workouts |
-| ![Dark mode](docs/screenshots/today-dark.png) | ![Welcome screen](docs/screenshots/welcome.png) |
-| **Dark mode** | **Welcome:** what a new person sees first |
-
-<p align="center"><img src="docs/screenshots/phone.png" width="300" alt="Today on a phone"></p>
-
 ## Privacy
 
 - Your plan, journal and numbers live in a private database inside your own Claude account. Only you can read it.
