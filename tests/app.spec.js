@@ -101,6 +101,16 @@ test('an end time before the start is refused', async ({ page }) => {
   await expect(page.locator('#f-err')).toContainText('End');
 });
 
+test('the goal list shows priorities and only milestones due soon', async ({ page }) => {
+  await open(page);
+  await page.locator('.card [data-act=add][data-date]').click();
+  const goal = page.locator('#f-goal');
+  await expect(goal.locator('optgroup')).toHaveCount(3);
+  await expect(goal.locator('option', { hasText: 'Thesis topic agreed' })).toHaveCount(1);
+  await expect(goal.locator('option', { hasText: 'Full thesis draft' })).toHaveCount(0);
+  await expect(goal.locator('option', { hasText: 'Portfolio site live' })).toHaveCount(0);
+});
+
 test('drag the bottom edge to make a task longer', async ({ page }) => {
   await open(page);
   const t = page.locator('#tl .t', { hasText: 'Online course' });

@@ -945,8 +945,14 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('scrim'
 
 function editTask(id, defaults = {}) {
   const t = id ? { ...S.tasks.get(id) } : { title:'', minutes:60, kind:'work', ...defaults };
-  const goalOpts = goalsList().filter(g => !g.done).sort((a,b) => (a.level > b.level ? -1 : 1) || (a.due > b.due ? 1 : -1))
-    .map(g => `<option value="${esc(g.id)}" ${t.goalId===g.id?'selected':''}>${g.level==='year'?'Priority: ':''}${esc(g.title)}</option>`).join('');
+  // Goal list: each priority with only its milestones due in the next 6 weeks (or overdue). A goal the task already has always shows.
+  const horizon = addDays(today(), 42), open = goalsList().filter(g => !g.done || g.id === t.goalId);
+  const prios = open.filter(g => g.level === 'year').sort((a,b) => (a.order ?? 99) - (b.order ?? 99));
+  const soon = open.filter(g => g.level !== 'year' && ((g.due && g.due <= horizon) || g.id === t.goalId)).sort((a,b) => (a.due || '') > (b.due || '') ? 1 : -1);
+  const opt = (g, label) => `<option value="${esc(g.id)}" ${t.goalId===g.id?'selected':''}>${esc(label)}</option>`;
+  const loose = soon.filter(m => !prios.some(p => p.id === m.parentId));
+  const goalOpts = prios.map(p => `<optgroup label="${esc(p.short || p.title)}">${opt(p, 'Priority: ' + p.title)}${soon.filter(m => m.parentId === p.id).map(m => opt(m, m.title)).join('')}</optgroup>`).join('')
+    + (loose.length ? `<optgroup label="Other">${loose.map(m => opt(m, m.title)).join('')}</optgroup>` : '');
   sheet(`<h2>${id ? 'Edit task' : 'New task'}</h2><form id="tf" class="form" novalidate>
     <label class="wide">Task<input id="f-title" value="${esc(t.title)}" placeholder="Thesis outline"></label>
     <label>Date<input type="date" id="f-date" value="${esc(t.date || '')}"></label>
