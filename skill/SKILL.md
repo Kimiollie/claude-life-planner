@@ -71,6 +71,6 @@ For each check-in they chose, take the file from `prompts/`, replace every `{PLA
 
 Tell them, in a few lines:
 - the app link, and that the first time they open it, it asks for permission to use its database, their sheet and their calendar
-- Settings → Areas has "Set up an area with Claude" and "Adjust with Claude" to change areas later
+- Settings has "Add an area with Claude" and "Adjust with Claude" to change areas later; "Advanced settings" has every tracker, warning and list for full control
 - when each check-in runs
 - a checklist of what to try first: drag a task, press "I'm up", open the Week tab
