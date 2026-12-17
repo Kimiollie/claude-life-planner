@@ -98,8 +98,17 @@ const demoReplies = [
   'Good. Would you rather count no-spend days, or write down what you spend each day?',
   'PROPOSAL: {"area":{"name":"Money"},"trackers":[{"name":"No-spend days","type":"habit","target":4,"dir":"min","score":true},{"name":"Money spent","type":"number","unit":"EUR","chart":true}],"warnings":[],"milestones":[{"title":"First 200 EUR saved","due":"' + mo(2) + '"}]}',
 ];
+const setupReplies = [
+  'Hi! What do you want to be true one year from now? (for example: a new job, a finished degree, more energy)',
+  'Nice. Which parts of life do you want to track? (for example: Career, Health and fitness, Money)',
+  'PROPOSAL: {"vision":"Calm, healthy and in a job I like","priorities":[{"title":"Get a new job I like","short":"New job"},{"title":"Feel fit and rested","short":"Fitness"}],"areas":[{"name":"Career","trackers":[{"name":"Applications","type":"taskcount","kinds":["app"],"count":"n","target":5,"dir":"max","score":true}],"warnings":[]},{"name":"Health and fitness","trackers":[{"name":"Workouts","type":"taskcount","kinds":["move"],"count":"tasks","target":3,"dir":"min","score":true},{"name":"Sleep","type":"number","unit":"h","chart":true}],"warnings":[]}],"milestones":[{"title":"CV updated","due":"' + mo(1) + '","priority":"New job"},{"title":"Run 5 km","due":"' + mo(2) + '","priority":"Fitness"}],"wakeBy":"07:30","weekHours":35}',
+];
 async function demoAi(messages, opts = {}) {
   const n = messages.filter(m => m.role === 'assistant').length;
+  if (/first time/.test(messages[0].content)) {
+    const last = messages[messages.length - 1].content, text = last.length < 200 && /suggest/i.test(last) ? setupReplies[2] : setupReplies[Math.min(n, 2)];
+    await new Promise(r => setTimeout(r, 300)); if (opts.onText) opts.onText({ text, delta: text }); return { text, truncated: false };
+  }
   const last = messages[messages.length - 1].content, wantsNow = last.length < 200 && /suggest/i.test(last);
   const text = wantsNow ? demoReplies[2] : demoReplies[Math.min(n, 2)];
   await new Promise(r => setTimeout(r, 300));

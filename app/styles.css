@@ -216,3 +216,34 @@ nav.tabs::-webkit-scrollbar{display:none}
   .top .pill{padding:0 14px}
   #up{margin-left:auto}
 }
+/* welcome for new users */
+.welcome{max-width:680px;margin:24px auto;padding:28px}
+.welcome h2{font-size:26px;margin-bottom:8px}
+.welcome p{color:var(--muted);margin:0 0 16px}
+.steps{margin:0 0 20px;padding-left:22px;display:grid;gap:10px}
+.steps li{padding-left:4px}
+.btn.big{min-height:52px;padding:0 24px;font-size:16px}
+/* short tasks on the timeline: title and time on one line */
+.t.short{padding-top:0;padding-bottom:0;justify-content:center}
+.t.short strong small{display:inline;margin-left:6px}
+/* week: no broken words, quieter done tasks, sideways scroll when tight */
+.week .item .tx{overflow-wrap:normal;word-break:normal;hyphens:manual}
+.week .item.done{border-style:dashed;padding-top:2px;padding-bottom:2px}
+.week .item.done .tx{font-size:12px}
+.week .item.done .tx small{display:none}
+@media(min-width:1000px){.week{grid-template-columns:repeat(7,minmax(150px,1fr));overflow-x:auto;padding-bottom:6px}}
+/* focus button shows its name on wide screens */
+#focusBtn .lbl{display:none}
+@media(min-width:900px){#focusBtn{width:auto;padding:0 14px;gap:6px;display:inline-flex;align-items:center}#focusBtn .lbl{display:inline;font-size:14px}}
+/* year strip counts and key */
+.strip em{font-style:normal;font-size:11px;color:var(--muted);margin-bottom:2px;min-height:14px}
+.key{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--line);margin:0 4px 0 8px;vertical-align:-1px}
+.key.done{background:var(--accent);margin-left:0}
+/* last weeks mini bars */
+.hist{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;align-items:end;text-align:center;margin:4px 0 8px}
+.hist div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px}
+.hist span{width:60%;max-width:36px;border-radius:4px 4px 2px 2px;background:var(--accent)}
+.hist em{font-style:normal;font-size:12px}
+.hist small{font-size:11px;color:var(--muted)}
+.card h3{margin-top:12px}
+.hist span.none{background:var(--line)}

@@ -380,7 +380,17 @@ function leftHtml(d) {
     <button class="more" data-act="menu" data-id="${esc(t.id)}" aria-label="Move or change ${esc(t.title)}">⋯</button></li>`).join('')}</ul><p class="muted small">Drag onto a day, or tap ⋯ to move.</p>${list.length > 3 ? `<button class="add" data-act="leftall">${S.leftAll ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}</div>`;
 }
 const H_PX = 58;
+const isNew = () => !activeAreas().length && !goalsList().length && !S.tasks.size && !S.skipWelcome;
+function welcomeHtml() {
+  return `<section class="card welcome"><h2>Welcome to your planner</h2>
+    <p>Plan your day, week, month and year in one place. Start with a short chat, and Claude builds the first version for you.</p>
+    <ol class="steps"><li><b>Answer a few questions.</b> About 5 minutes: your goals, the parts of life you want to track, your routine.</li>
+      <li><b>Check the suggestion.</b> Nothing is saved until you press Accept. You can change everything later.</li>
+      <li><b>Plan your first day.</b> Add tasks and drag them onto the timeline.</li></ol>
+    <div class="row">${ai ? '<button class="btn primary big" data-act="areaclaude" data-id="setup">Set up with Claude</button>' : ''}<button class="btn" data-act="skipwelcome">${ai ? "I'll set it up myself" : 'Start with an empty planner'}</button></div></section>`;
+}
 function viewToday() {
+  if (isNew()) return welcomeHtml();
   const d = S.day, ts = tasksOn(d), timed = ts.filter(t => t.start != null), any = ts.filter(t => t.start == null);
   const must = ts.find(t => t.must);
   let h0 = 7, h1 = 18;
@@ -389,10 +399,10 @@ function viewToday() {
   let tl = '';
   for (let x = h0; x <= h1; x++) tl += `<div class="hr" style="top:${(x-h0)*H_PX}px"><b>${x}:00</b></div>`;
   for (const t of timed) {
-    const top = (t.start - h0*60)/60*H_PX, hgt = Math.max(26, (t.minutes||60)/60*H_PX - 4);
-    tl += `<div class="t${t.must?' must':''}${t.done?' done':''}${firstOpen && t.id===firstOpen.id?' next':''}" data-drag="${esc(t.id)}" data-task="${esc(t.id)}" style="top:${top+2}px;height:${hgt}px">
+    const top = (t.start - h0*60)/60*H_PX, hgt = Math.max(30, (t.minutes||60)/60*H_PX - 4), short = hgt < 44;
+    tl += `<div class="t${short?' short':''}${t.must?' must':''}${t.done?' done':''}${firstOpen && t.id===firstOpen.id?' next':''}" data-drag="${esc(t.id)}" data-task="${esc(t.id)}" style="top:${top+2}px;height:${hgt}px">
       <button class="ck" data-act="toggle" data-id="${esc(t.id)}" aria-label="Done: ${esc(t.title)}"><i></i></button>
-      <strong>${esc(t.title)}</strong>${hgt >= 44 ? `<small>${hm(t.start)}–${hm(t.start+(t.minutes||60))}${t.place?' · '+esc(t.place):''}</small>` : ''}
+      <strong>${esc(t.title)}${short ? ` <small>${hm(t.start)}</small>` : ''}</strong>${!short ? `<small>${hm(t.start)}–${hm(t.start+(t.minutes||60))}${t.place?' · '+esc(t.place):''}</small>` : ''}
       <button class="more" data-act="menu" data-id="${esc(t.id)}" aria-label="Options for ${esc(t.title)}">⋯</button>
       ${hgt >= 40 ? '<span class="rs" aria-hidden="true"></span>' : ''}</div>`;
   }
@@ -444,7 +454,7 @@ function viewMonth() {
     cells += `<button class="${monthOf(d)!==m?'out':''}${d===t0?' is-today':''}" data-act="openday" data-date="${d}" aria-label="${longDate(d)}">${parse(d).getDate()}${n?`<i style="width:${Math.min(100,n*14)}%"></i>`:''}${due?'<i class="due" style="width:60%"></i>':''}</button>`;
   }
   const prio = id => { const g = S.goals.get(id); return g ? `<span class="chip">${esc(g.short || g.title)}</span>` : ''; };
-  const goals = gs.map(g => `<div class="goal${g.done?' done':''}${!g.done && g.due < t0 ? ' late':''}" data-goal="${esc(g.id)}">
+  const goals = [...gs].sort((a,b) => (a.done - b.done) || (a.due > b.due ? 1 : -1)).map(g => `<div class="goal${g.done?' done':''}${!g.done && g.due < t0 ? ' late':''}" data-goal="${esc(g.id)}">
       <button class="ck" data-act="gtoggle" data-id="${esc(g.id)}" aria-label="Done: ${esc(g.title)}"><i></i></button>
       <span class="tx">${esc(g.title)}<small>${shortDate(g.due)}${!g.done && g.due < t0 ? ' · overdue' : ''}</small></span>${prio(g.parentId)}
       <button class="more" data-act="gmenu" data-id="${esc(g.id)}" aria-label="Options for ${esc(g.title)}">⋯</button></div>`).join('');
@@ -463,13 +473,13 @@ function viewYear() {
   const strip = MON.map((n,i) => {
     const m = `${y}-${pad(i+1)}`, list = ms.filter(g => monthOf(g.due) === m), done = list.filter(g => g.done).length, max = Math.max(1, ...MON.map((_,j) => ms.filter(g => monthOf(g.due) === `${y}-${pad(j+1)}`).length));
     const h = Math.round(list.length/max*80)+6;
-    return `<div class="${m===monthOf(t0)?'cur':''}" data-act="openmonth" data-month="${m}" role="button" tabindex="0" aria-label="${n}: ${done} of ${list.length} milestones"><span class="b" style="height:${h}px"><i style="height:${list.length?Math.round(done/list.length*100):0}%"></i></span>${n}</div>`;
+    return `<div class="${m===monthOf(t0)?'cur':''}" data-act="openmonth" data-month="${m}" role="button" tabindex="0" aria-label="${n}: ${done} of ${list.length} milestones"><em>${list.length ? `${done}/${list.length}` : ''}</em><span class="b" style="height:${h}px"><i style="height:${list.length?Math.round(done/list.length*100):0}%"></i></span>${n}</div>`;
   }).join('');
   const prios = gs.map(g => { const p = goalProgress(g); const kids = childGoals(g.id).sort((a,b) => a.due > b.due ? 1 : -1); const next = kids.find(k => !k.done);
     return `<div style="margin-bottom:6px">${bars([[g.title, p.v, p.max, p.u]])}<div class="row small muted" style="margin-top:-8px">${next ? 'Next: ' + esc(next.title) + ' · ' + shortDate(next.due) : 'All milestones done'}<button class="more" data-act="gmenu" data-id="${esc(g.id)}" aria-label="Options for ${esc(g.title)}">⋯</button></div></div>`; }).join('');
   return `<div class="grid2"><div class="stack">
       <section class="card"><h2>${y} priorities</h2>${prios || '<p class="muted small">No priorities yet.</p>'}<button class="add" data-act="yadd" data-year="${y}">+ Add priority</button></section>
-      <section class="card"><h2>Milestones by month <span>tap a month</span></h2><div class="strip">${strip}</div></section>
+      <section class="card"><h2>Milestones by month <span>tap a month</span></h2><div class="strip">${strip}</div><p class="muted small"><span class="key done"></span>done <span class="key"></span>still to do</p></section>
     </div><div class="stack">
       ${progressCard()}
       <section class="card"><h2>This year's list</h2><ul class="list dropzone" data-drop="pool" data-scope="year" data-period="${y}">${pool('year', y).map(t => itemHtml(t)).join('') || '<li class="muted small">Nothing waiting</li>'}</ul><button class="add" data-act="add" data-scope="year" data-period="${y}">+ Add</button></section>
@@ -477,11 +487,14 @@ function viewYear() {
 }
 
 function progressCard() {
-  const ps = activeTrackers().filter(t => t.type === 'progress');
+  const linked = new Set(goalsList().filter(g => g.level === 'year' && g.metric).map(g => g.metric === 'credits' ? 't-credits' : g.metric));
+  const ps = activeTrackers().filter(t => t.type === 'progress' && !linked.has(t.id));
   return ps.length ? `<section class="card"><h2>Progress</h2>${bars(ps.map(t => [t.name, Number(t.value) || 0, Number(t.total) || 0, unitOf(t)]))}</section>` : '';
 }
 function weekHistory(tr, w, n = 4) {
-  return [...Array(n)].map((_,i) => { const s = addDays(w, -7*(n-i)); const v = trackerValue(tr, s, addDays(s, 6)); return `${shortDate(s)}: ${v ?? '—'}`; }).join(' · ');
+  const vals = [...Array(n)].map((_,i) => { const s = addDays(w, -7*(n-i)); return [s, trackerValue(tr, s, addDays(s, 6))]; });
+  const max = Math.max(Number(tr.target) || 0, ...vals.map(([,v]) => Number(v) || 0), 1);
+  return `<div class="hist" role="img" aria-label="Last ${n} weeks: ${vals.map(([s,v]) => `${shortDate(s)} ${v ?? 'no data'}`).join(', ')}">${vals.map(([s,v]) => `<div><em>${v ?? '–'}</em><span class="${v == null ? 'none' : ''}" style="height:${Math.round((Number(v) || 0)/max*40) + 2}px"></span><small>${shortDate(s)}</small></div>`).join('')}</div>`;
 }
 function trackerCard(tr, d, w) {
   const dd = dayDoc(d), wd = weekDates(w), isToday = d === today();
@@ -519,7 +532,7 @@ function trackerCard(tr, d, w) {
       : s.state === 'ok' && v == null ? `<p class="small">The sheet has no column called "${esc(tr.dateCol)}".</p>`
       : s.state === 'loading' ? '<p class="muted small">Reading the sheet…</p>' : !tr.sheetId ? '<p class="muted small">Add the sheet link in Settings → Areas.</p>' : '';
   }
-  return { main:false, html:`<section class="card"><h2>${esc(tr.name)} <span>this week</span></h2>${bars([[ 'This week', v, tr.target, unitOf(tr), tr.dir || 'min', tr.red ]])}${extra}<p class="muted small">Last 4 weeks: ${esc(weekHistory(tr, w))}</p>${tr.logs ? '<button class="btn" data-act="hobby">+ Log time</button>' : ''}</section>` };
+  return { main:false, html:`<section class="card"><h2>${esc(tr.name)} <span>this week</span></h2>${bars([[ 'This week', v, tr.target, unitOf(tr), tr.dir || 'min', tr.red ]])}${extra}<h3>Last 4 weeks</h3>${weekHistory(tr, w)}${tr.logs ? '<button class="btn" data-act="hobby">+ Log time</button>' : ''}</section>` };
 }
 function viewArea(aid) {
   const a = areaOf(aid); if (!a) return '<p class="muted">This area no longer exists.</p>';
@@ -763,12 +776,63 @@ function applyProposal(areaId, p) {
   for (const m of p.milestones) put('goals', 'g' + uid(), { level:'month', title:m.title, due:m.due, parentId:null, done:false }, { undo:false });
   toast(areaId ? `${p.area.name} updated` : `${p.area.name} added`);
 }
+const planYear = () => { const n = new Date(); return String(n.getFullYear() + (n.getMonth() >= 10 ? 1 : 0)); };
+function setupIntro() {
+  return `You help a person set up their personal planner app for the first time. It has a day timeline, a week board, month milestones, year priorities, and "areas" of life with trackers.
+How to talk: plain, simple English, short sentences (English may be their second language). Ask ONE question at a time, at most two sentences, with 2–3 example answers in brackets. Ask 5 to 8 questions in total, in this order: 1) what they want to be true one year from now; 2) which parts of life to track (suggest from: ${AREA_SUGGESTIONS.join(', ')}); 3) for the 2–3 most important areas, what to count each week and what is realistic; 4) what time they want to be up, and how many hours a week they want to work or study at most; 5) the first steps for each goal in the next 3 months. Never ask for passwords, card or bank numbers, or ID numbers. Health: no calorie counting, weight only judged by the weekly average, suggest slowing down if a goal sounds extreme. Money: amounts are optional.
+When you know enough, or when they ask you to suggest, reply with ONLY one line: PROPOSAL: followed by JSON {"vision":"one short line","priorities":[{"title":"...","short":"1–2 words"}],"areas":[{"name":"...","trackers":[...],"warnings":[{"tracker":"<tracker name>","limit":number,"message":"what to do then"}]}],"milestones":[{"title":"...","due":"YYYY-MM-DD","priority":"<short of its priority>"}],"wakeBy":"HH:MM or empty","weekHours":number or null}.
+Keep it small: 3–5 priorities, 2–5 areas with 1–3 trackers each, 2–3 milestones per priority within the next 3 months. Priorities are for the year ${planYear()}.
+${TRACKER_SCHEMA}
+Task types they use: ${kindsList().map(k => `${k.id} (${k.label})`).join(', ')}. Today is ${today()}.`;
+}
+function cleanSetup(p) {
+  const str = (v, n = 120) => typeof v === 'string' ? v.trim().slice(0, n) : '';
+  const areas = (Array.isArray(p && p.areas) ? p.areas : []).slice(0, 6).map(a => { const c = cleanProposal({ area:a, trackers:a && a.trackers, warnings:a && a.warnings }); return { name:c.area.name, trackers:c.trackers, warnings:c.warnings }; }).filter(a => a.name);
+  const priorities = (Array.isArray(p && p.priorities) ? p.priorities : []).filter(x => x && str(x.title)).slice(0, 5).map(x => ({ title:str(x.title), short:str(x.short, 24) || str(x.title, 24) }));
+  const milestones = (Array.isArray(p && p.milestones) ? p.milestones : []).filter(m => m && str(m.title) && /^\d{4}-\d{2}-\d{2}$/.test(m.due || '')).slice(0, 15).map(m => ({ title:str(m.title), due:m.due, priority:str(m.priority, 24) }));
+  const wakeBy = /^\d{1,2}:\d{2}$/.test((p && p.wakeBy) || '') ? p.wakeBy.padStart(5, '0') : '';
+  const wh = Number(p && p.weekHours), weekHours = isFinite(wh) && wh > 0 && wh < 100 ? wh : null;
+  return { vision:str(p && p.vision, 90), priorities, areas, milestones, wakeBy, weekHours };
+}
+function setupHtml(p) {
+  const typeName = t => (TRACKER_TYPES.find(x => x[0] === t) || ['', t])[1];
+  return `<div class="area">${p.vision ? `<strong>${esc(p.vision)}</strong>` : ''}
+    <h3>Year priorities</h3>${p.priorities.map(x => `<div class="small">• ${esc(x.title)}</div>`).join('') || '<p class="muted small">None</p>'}
+    <h3>Areas</h3>${p.areas.map(a => `<div class="small">• <b>${esc(a.name)}</b><span class="muted">${a.trackers.length ? ': ' + esc(a.trackers.map(t => t.name + ' (' + typeName(t.type).toLowerCase() + ')').join(', ')) : ''}</span></div>`).join('') || '<p class="muted small">None</p>'}
+    ${p.milestones.length ? `<h3>First milestones</h3>${p.milestones.map(m => `<div class="small">• ${esc(m.title)} <span class="muted">· ${shortDate(m.due)}</span></div>`).join('')}` : ''}
+    ${p.wakeBy || p.weekHours ? `<h3>Routine</h3><div class="small">${p.wakeBy ? `• Up by ${esc(p.wakeBy)}<br>` : ''}${p.weekHours ? `• At most ${esc(p.weekHours)} h of work a week` : ''}</div>` : ''}</div>`;
+}
+function applySetup(p) {
+  const st = S.settings, y = planYear(), areas = [...(st.areas || [])], trackers = [...(st.trackers || [])];
+  let warns = [...(st.warnings || [])];
+  const tabsUsed = () => areas.filter(a => a.tab && !a.archived).length;
+  for (const a of p.areas) {
+    const id = 'a-' + uid(); areas.push({ id, name:a.name, tab: tabsUsed() < 4, order: areas.length + 1 });
+    const fresh = a.trackers.map(t => { const o = { ...t, id:'t-' + uid(), areaId:id }; if ((o.type === 'number' || o.type === 'note') && !o.key) o.key = 't_' + uid(); if (o.type === 'sheet') { o.sheetId = ''; o.tab = ''; } return o; });
+    trackers.push(...fresh);
+    warns.push(...a.warnings.map(w => ({ id:'w-' + uid(), type:'over', on:true, trackerId:(fresh.find(t => t.name === w.tracker) || {}).id, limit:w.limit, message:w.message })));
+  }
+  if (p.wakeBy) {
+    const rid = 'a-' + uid(); areas.push({ id:rid, name:'Routine', tab:false, order: areas.length + 1 });
+    trackers.push({ id:'t-' + uid(), areaId:rid, name:'Up by ' + p.wakeBy, type:'habit', from:'wake', by:p.wakeBy, target:5, dir:'min', score:true });
+  }
+  if (p.weekHours) warns = warns.map(w => w.type === 'weekHours' ? { ...w, limit:p.weekHours } : w);
+  saveSettings({ vision: p.vision || st.vision, areas, trackers, warnings:warns }).then(watchSheets, () => {});
+  const ids = {};
+  p.priorities.forEach((x, i) => { const id = 'p' + uid(); ids[x.short.toLowerCase()] = id; ids[x.title.toLowerCase()] = id; put('goals', id, { level:'year', title:x.title, short:x.short, period:y, order:i + 1 }, { undo:false }); });
+  for (const m of p.milestones) put('goals', 'g' + uid(), { level:'month', title:m.title, due:m.due, parentId: ids[(m.priority || '').toLowerCase()] || null, done:false }, { undo:false });
+  toast('Your planner is ready');
+}
 function aiDialog(areaId) {
-  if (!ai) return toast('Claude is not available in this view.');
-  const msgs = [{ role:'user', content: aiIntro(areaId) + '\n\nStart with a one-line hello, then your first question.' }];
-  let proposal = null, busy = false, ctrl = null;
+  if (areaId === 'setup') return aiChat({ title:'Set up your planner with Claude', intro:setupIntro(), clean:cleanSetup, html:setupHtml, apply:applySetup });
   const a = areaId ? areaOf(areaId) : null;
-  sheet(`<h2>${a ? 'Adjust ' + esc(a.name) + ' with Claude' : 'Set up an area with Claude'}</h2>
+  return aiChat({ title: a ? 'Adjust ' + a.name + ' with Claude' : 'Set up an area with Claude', intro:aiIntro(areaId), clean:cleanProposal, html:proposalHtml, apply: p => applyProposal(areaId, p) });
+}
+function aiChat(cfg) {
+  if (!ai) return toast('Claude is not available in this view.');
+  const msgs = [{ role:'user', content: cfg.intro + '\n\nStart with a one-line hello, then your first question.' }];
+  let proposal = null, busy = false, ctrl = null;
+  sheet(`<h2>${esc(cfg.title)}</h2>
     <div id="aiLog" class="ailog" aria-live="polite"></div>
     <div id="aiProp"></div>
     <form id="aiForm" class="row" style="margin-top:10px"><input id="aiIn" style="flex:1" placeholder="Your answer" autocomplete="off"><button class="btn primary" type="submit">Send</button></form>
@@ -788,9 +852,9 @@ function aiDialog(areaId) {
         const i = text.indexOf('PROPOSAL:');
         if (i >= 0) {
           out.textContent = 'Here is my suggestion:';
-          try { proposal = cleanProposal(JSON.parse(text.slice(i + 9).trim().replace(/^```(json)?|```$/g, ''))); } catch (e) { proposal = null; out.textContent = 'I could not read my own suggestion. Tap "Just suggest something" to try again.'; }
-          if (proposal) $('aiProp').innerHTML = proposalHtml(proposal) + `<div class="row"><button class="btn primary" id="aiAccept">Accept</button></div><p class="muted small">Or type what to change and send it.</p>`;
-          const acc = $('aiAccept'); if (acc) acc.onclick = () => { closeSheet(); applyProposal(areaId, proposal); };
+          try { proposal = cfg.clean(JSON.parse(text.slice(i + 9).trim().replace(/^```(json)?|```$/g, ''))); } catch (e) { proposal = null; out.textContent = 'I could not read my own suggestion. Tap "Just suggest something" to try again.'; }
+          if (proposal) $('aiProp').innerHTML = cfg.html(proposal) + `<div class="row"><button class="btn primary" id="aiAccept">Accept</button></div><p class="muted small">Or type what to change and send it.</p>`;
+          const acc = $('aiAccept'); if (acc) acc.onclick = () => { closeSheet(); cfg.apply(proposal); };
         } else out.textContent = text;
       } catch (e) {
         out.textContent = e && e.code === 'rate_limited' ? 'Claude is busy. Wait a minute and try again.' : e && e.code === 'not_granted' ? 'Claude is not allowed in this view.' : 'Something went wrong. Try again.';
@@ -826,6 +890,7 @@ function doRender() {
   $('visionLine').textContent = S.settings.vision || '';
   document.querySelectorAll('nav.tabs button').forEach(b => b.dataset.v === S.view ? b.setAttribute('aria-current','page') : b.removeAttribute('aria-current'));
   const up = dayDoc(today()).wake; $('up').textContent = up ? `Up at ${up}` : "I'm up"; $('up').classList.toggle('soft', !!up);
+  $('up').hidden = !!up && new Date().getHours() >= 12;
   if (S.mode === 'loading') { v.innerHTML = '<p class="muted">Loading your plan…</p>'; return; }
   v.innerHTML = area ? viewArea(area.id) : ({ today:viewToday, week:viewWeek, month:viewMonth, year:viewYear, areas:viewAreas, settings:viewSettings }[S.view] || viewToday)();
   drawCharts();
@@ -956,6 +1021,7 @@ document.addEventListener('click', e => {
   const a = b.dataset.act, id = b.dataset.id;
   if (a === 'toggle') { const t = S.tasks.get(id); return patch('tasks', id, { done: !t.done }, { undo:false }); }
   if (a === 'leftall') { S.leftAll = !S.leftAll; return render(); }
+  if (a === 'skipwelcome') { S.skipWelcome = true; return render(); }
   if (a === 'advanced') { S.adv = !S.adv; window.scrollTo(0, 0); return render(); }
   if (a === 'menu') return taskMenu(id);
   if (a === 'carry') return patch('tasks', id, { date: b.dataset.to, start: null, scope:null, period:null, byUser:true }, { label: `Moved to ${b.dataset.to === today() ? 'today' : 'tomorrow'}. Drag it onto a time.` });
