@@ -1,91 +1,126 @@
-# Claude Life Planner
+<p align="center">
+  <img src="docs/media/banner.svg" alt="Claude Life Planner: your day, week, month and year in one calm planner" width="100%">
+</p>
 
-A daily, weekly, monthly and yearly goal tracker and dashboard built in Claude, with AI check-ins, Google Calendar sync and drag-and-drop planning.
+<p align="center">
+  <a href="https://kimiollie.github.io/claude-life-planner/"><img src="https://img.shields.io/badge/live%20demo-open-7A9A7E" alt="Live demo"></a>
+  <a href="https://github.com/Kimiollie/claude-life-planner/releases/latest"><img src="https://img.shields.io/github/v/release/Kimiollie/claude-life-planner?color=3E5A43&label=release" alt="Latest release"></a>
+  <a href="https://github.com/Kimiollie/claude-life-planner/actions/workflows/test.yml"><img src="https://github.com/Kimiollie/claude-life-planner/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
+  <img src="https://img.shields.io/badge/Claude-plugin-C2673F" alt="Claude plugin">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="MIT license"></a>
+</p>
 
-> Unofficial project, not made by Anthropic. Work in progress.
+<p align="center">
+  <b><a href="https://kimiollie.github.io/claude-life-planner/">Try the demo</a></b> ·
+  <b><a href="#install">Install in Claude</a></b> ·
+  <a href="#a-week-with-the-planner">How a week feels</a> ·
+  <a href="#for-developers">For developers</a>
+</p>
 
-**[Try the live demo](https://kimiollie.github.io/claude-life-planner/)** with a made-up person, or **[start empty](https://kimiollie.github.io/claude-life-planner/?new)** to try the setup interview (scripted in the demo). Nothing you do in the demo is saved.
+---
 
-![Today: a timeline of the day, lists to plan from, and this week's progress](docs/screenshots/today.png)
+My year goals, month plan, week plan and day schedule used to live in one long doc with many tabs. I could never see them together, or how much was done. So I built the planner I wanted, inside Claude.
+
+You don't fill in a template. You talk to Claude for about ten minutes, and it builds a planner around your own goals, habits and routine. Then it checks in with you every evening and every Sunday, so the plan keeps up with your life.
+
+<p align="center">
+  <img src="docs/media/plan-your-day.gif" alt="Dragging a task onto the day, ticking one off, swapping two tasks, then opening the week" width="900">
+  <br><sub>Drag a task onto your day, tick one off, swap two with a drop, and see the whole week.</sub>
+</p>
+
+## What you get
+
+| | |
+|---|---|
+| 🗓️ **Today, Week, Month, Year** | One timeline for today, seven columns for the week, milestones for the month, and priorities with progress bars for the year. |
+| ✋ **Drag, drop, swap, undo** | Move tasks between times, days and lists. Drop one task on another to swap them. Every move can be undone. Works with touch too. |
+| ⭐ **One task that must happen** | Each day has one task that matters most, always at the top. |
+| 📊 **Trackers that fit you** | Pick your own areas: job search, studies, fitness, money, sleep, anything. Count habits, hours, tasks, daily numbers, or rows in your own Google Sheet. |
+| 🚦 **Gentle warnings** | Too many hours today? Work on both weekend days? You set the limits and the words. |
+| 💬 **Claude check-ins** | Every evening Claude plans tomorrow with you. On Sunday it reviews the week. Everything saves straight into the planner. |
+| 📅 **Google Calendar** | Timed tasks can be copied to your calendar, with neutral titles. |
+| 🎨 **Your colors** | Eight calm colors or any color you pick. Light, dark or auto. Text stays readable. |
+| 🔒 **Private by design** | Your data lives in your own Claude account. Nothing comes back to this repo. |
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/set-up-with-claude.gif" alt="A new planner: Claude asks two questions, suggests priorities, areas and milestones, and the planner fills in"><br><sub><b>Set up with Claude.</b> A few questions, one suggestion, nothing saved until you accept.</sub></td>
+    <td width="50%" align="center"><img src="docs/media/your-colors.gif" alt="Changing the accent color through pink, blue, orange and teal, then switching to dark mode"><br><sub><b>Make it yours.</b> Change the color and the mode in one tap.</sub></td>
+  </tr>
+</table>
+
+<sub>The GIFs and the demo use a made-up person, and the demo's Claude replies are scripted.</sub>
 
 ## Install
 
-Install it once, then say **"set up my life planner"**. Claude asks you a few questions (about 10 minutes), builds the planner in your own account, and sets up your check-ins.
+Install it once, then say **"set up my life planner"**.
 
-| Where you use Claude | How to install |
+| Where you use Claude | How |
 |---|---|
-| **Claude app** (web or desktop) | Download [life-planner-setup.zip](https://github.com/Kimiollie/claude-life-planner/releases/latest/download/life-planner-setup.zip). In Claude, open **Plugins → Add → Upload plugin** and choose the file. |
-| **Claude app, as a marketplace** | **Plugins → Add → Add marketplace** and enter `Kimiollie/claude-life-planner`, if your account offers it. You then get updates. |
+| **Claude app** (web or desktop) | Download **[life-planner-setup.zip](https://github.com/Kimiollie/claude-life-planner/releases/latest/download/life-planner-setup.zip)**. In Claude, open **Plugins → Add → Upload plugin** and choose the file. |
+| **Claude app, as a marketplace** | **Plugins → Add → Add marketplace**, then enter `Kimiollie/claude-life-planner`, if your account offers it. You get updates this way. |
 | **Claude Code** | `/plugin install life-planner --marketplace Kimiollie/claude-life-planner` |
 
-The planner itself runs in the Claude app, because it is a Claude artifact. In Claude Code the skill tells you to finish in the app.
+The planner is a Claude artifact, so it runs in the Claude app. Claude Code can install the plugin, and then tells you to finish in the app.
 
-Your answers stay in your own Claude account. Nothing goes back to this repo.
+## A week with the planner
 
-## What it does
+| When | What happens |
+|---|---|
+| **Morning** | Press **I'm up**. The day's timeline and your must-happen task are waiting. |
+| **During the day** | Tick tasks off. Drag what slipped to tomorrow, or into a week or month list. |
+| **Evening** | Claude asks two short questions, logs today's numbers, and plans tomorrow with you. |
+| **Monday** | A short brief of the week ahead. |
+| **Sunday** | A weekly review: your scorecard, what worked, and next week's plan. |
+| **End of the month** | Milestones, trackers and next month's focus. Every three months, a bigger review. |
 
-- **Today:** a timeline of your day. Drag tasks to change the time, drag the bottom edge to change the length, and drop one task on another to swap them. One task is marked "must happen".
-- **Week:** seven day columns. Drag tasks between days. A scorecard shows your own trackers against your weekly targets.
-- **Month:** one focus, dated milestones and a small calendar.
-- **Year:** priorities with progress bars that fill as milestones get done.
-- **Your areas:** you choose the parts of life you track (job search, studies, fitness, money, sleep, anything). Each area has trackers of 7 types: daily number, daily note, yes/no habit, count from tasks, hours from tasks, count from a Google Sheet, and progress. Up to 4 areas get their own tab; the rest sit under "Areas".
-- **Set up with Claude:** in Settings, Claude interviews you about a new area and suggests trackers, warnings and milestones. Nothing is saved until you accept.
-- **Lists:** tasks without a day wait in week, month or year lists. Pull them down a level when you're ready.
-- **Warnings** with your own limits and messages: too many hours, work on both weekend days, a tracker over its limit, late wake-ups.
-- **Your colors:** 8 presets or any color you pick, light, dark or auto. Text contrast is fixed automatically.
-- **Connectors:** counts rows in your Google Sheets and copies timed tasks to Google Calendar.
-- **Check-ins:** Claude's scheduled tasks plan the next day and week with you and save straight into the app.
+Want to change something later? Ask Claude in the app: **Settings → Adjust with Claude**. Want full control? **Settings → Advanced settings** shows every tracker, warning and list.
 
 ## Screenshots
 
 | | |
 |---|---|
-| ![Week board](docs/screenshots/week.png) | ![Year priorities](docs/screenshots/year.png) |
-| **Week:** drag tasks between days | **Year:** priorities and the next step for each |
-| ![An area with trackers](docs/screenshots/area.png) | ![Setup with Claude](docs/screenshots/setup.png) |
-| **Areas:** your own trackers, like weight or workouts | **Setup:** Claude asks a few questions and suggests a plan |
+| ![Today view](docs/screenshots/today.png) | ![Week board](docs/screenshots/week.png) |
+| **Today:** your timeline, lists to plan from, and the week's progress | **Week:** drag tasks between days |
+| ![Year priorities](docs/screenshots/year.png) | ![An area with trackers](docs/screenshots/area.png) |
+| **Year:** priorities and the next step for each | **Areas:** your own trackers, like weight or workouts |
 | ![Dark mode](docs/screenshots/today-dark.png) | ![Welcome screen](docs/screenshots/welcome.png) |
-| **Dark mode** and 8 colors, or your own | **Welcome:** what a new user sees first |
+| **Dark mode** | **Welcome:** what a new person sees first |
 
 <p align="center"><img src="docs/screenshots/phone.png" width="300" alt="Today on a phone"></p>
 
-## How it works
+## Privacy
 
-The app is a Claude artifact: one web page with its own private database inside your Claude account.
-See [docs/architecture.md](docs/architecture.md) for how the parts fit together, [docs/data-model.md](docs/data-model.md) for the data, and [docs/design.md](docs/design.md) for the look.
+- Your plan, journal and numbers live in a private database inside your own Claude account. Only you can read it.
+- The planner asks before it uses your Google Sheets, your calendar or Claude.
+- This repo holds only code and a made-up demo person. A check runs before every commit and blocks private words.
+
+## For developers
+
+The app is one web page with no build step and no libraries. Claude hosts it as an artifact with its own database. Read [docs/architecture.md](docs/architecture.md) for how the parts fit together, [docs/data-model.md](docs/data-model.md) for the data, and [docs/design.md](docs/design.md) for the look.
 
 ```
-app/
-  index.html     page shell
-  app.js         all logic: views, drag and drop, database, connectors
-  styles.css     layout and components
-  tokens.css     colors, type and sizes in one place
-  demo-data.js   a made-up person, for running the page outside Claude
-docs/            design and data model
-skills/          the setup skill, with its own copy of the app and check-ins
+app/              the planner: index.html, app.js, styles.css, tokens.css, demo-data.js
+skills/           the setup skill, with its own copy of the app and the check-ins
 .claude-plugin/   plugin and marketplace manifests
-prompts/         check-in templates with placeholders
-scripts/         privacy check, and build-plugin.sh (copies the app into the skill, makes the ZIP)
-tests/           end-to-end tests and the screenshot script
+prompts/          check-in templates with placeholders
+docs/             architecture, data model, design, screenshots and GIFs
+scripts/          privacy check, and build-plugin.sh (copies the app into the skill, makes the ZIP)
+tests/            end-to-end tests and the screenshot script
 ```
 
-## Try the demo
-
-Run a local server in `app/` and open the page. Outside Claude it loads the demo person and saves nothing.
-
-```
-npm install
-npm run serve
-# open http://localhost:8000, or http://localhost:8000/?new to start empty
-```
-
-## Tests
+Run the demo and the tests:
 
 ```
 npm install
+npm run serve            # http://localhost:8000, or /?new to start empty
 npx playwright install chromium
 npm test                 # drag, swap, undo, resize, setup interview, phone layout
 npm run screenshots      # rebuilds docs/screenshots from the demo person
 ```
 
-After changing `app/` or `prompts/`, run `./scripts/build-plugin.sh` so the skill's copy matches. The tests on GitHub check this. To release, publish a new release on GitHub (Releases → Draft a new release, tag such as `v1.0.1`): GitHub builds the ZIP and attaches it.
+After changing `app/` or `prompts/`, run `./scripts/build-plugin.sh` so the skill's copy matches. The tests on GitHub check this. To release, publish a new release on GitHub with a tag such as `v1.0.1`. GitHub builds the ZIP and attaches it.
+
+---
+
+<p align="center"><sub>Made by <a href="https://github.com/Kimiollie">Kim Tran</a> with Claude. Unofficial project, not made by Anthropic. MIT license.</sub></p>
