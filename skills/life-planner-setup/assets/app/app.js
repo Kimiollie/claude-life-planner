@@ -379,6 +379,14 @@ function leftHtml(d) {
     <span class="tx">${esc(t.title)}<small>${DOW[(parse(t.date).getDay()+6)%7]} ${parse(t.date).getDate()}</small></span>
     <button class="more" data-act="menu" data-id="${esc(t.id)}" aria-label="Move or change ${esc(t.title)}">⋯</button></li>`).join('')}</ul><p class="muted small">Drag onto a day, or tap ⋯ to move.</p>${list.length > 3 ? `<button class="add" data-act="leftall">${S.leftAll ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}</div>`;
 }
+// The day's journal: written by you here, or by the evening check-in (days/{date}.journal).
+function journalCard(d) {
+  const dd = dayDoc(d), v = dd.journal || '';
+  const earlier = [1,2,3,4,5,6].map(i => addDays(d, -i)).filter(x => dayDoc(x).journal).slice(0, 2);
+  return `<section class="card hide-focus"><h2>Journal <span>${d === today() ? 'today' : shortDate(d)}</span></h2>
+    <label class="small muted" for="journal">A few lines about the day</label><textarea id="journal" data-journal="${d}" placeholder="What happened, how it felt, what to change">${esc(v)}</textarea>
+    ${earlier.map(x => `<div class="jprev"><b>${shortDate(x)}</b><p>${esc(dayDoc(x).journal)}</p></div>`).join('')}</section>`;
+}
 const H_PX = 58;
 // Tasks whose times overlap share the width, side by side, so none is hidden under another.
 // Returns id -> {col, n}: the task's column and how many columns its group has.
@@ -440,6 +448,7 @@ function viewToday() {
       ${alertsHtml(d)}
       <section class="card"><h2>This week <span>${shortDate(S.week)}–${shortDate(addDays(S.week,6))}</span></h2>${bars(scorecard(monday(d)))}</section>
       <section class="card"><h2>${activeYear(d)} <span>year progress</span></h2>${bars(yearGoals(activeYear(d)).map(g => { const p = goalProgress(g); return [g.short || g.title, p.v, p.max, p.u]; }))}${yearGoals(activeYear(d)).length ? '' : '<p class="muted small">No year goals yet. Add them in the Year tab.</p>'}</section>
+      ${journalCard(d)}
     </div></div>`;
 }
 
@@ -1089,6 +1098,7 @@ $('title').addEventListener('dblclick', () => { S.day = today(); S.week = monday
 document.addEventListener('change', e => {
   const el = e.target;
   if (el.dataset.trkNum) { const tr = trackerById(el.dataset.trkNum), v = parseFloat(String(el.value).replace(',', '.')); return patchDay(S.day, { [tr.key]: isNaN(v) ? null : v }); }
+  if (el.dataset.journal) return patchDay(el.dataset.journal, { journal: el.value.trim() });
   if (el.dataset.trkNote) { const tr = trackerById(el.dataset.trkNote); return patchDay(S.day, { [tr.key]: el.value.trim() }); }
   if (el.dataset.trkProg) return updItem('trackers', el.dataset.trkProg, { [el.dataset.f]: Number(el.value) || 0 });
   if (el.dataset.areaName) return updItem('areas', el.dataset.areaName, { name: el.value.trim() || 'Area' });
