@@ -1,6 +1,6 @@
 <!-- Template. The setup skill fills the {PLACEHOLDERS}. Lines about weight or food apply only if the user has a weight or food tracker; the skill removes them otherwise. -->
 
-This is {NAME}'s Monday morning brief, every Monday at about 07:45 Helsinki time. They asked for it: it goes through last week, lists this week, goes through their mail, and updates what needs updating. No one is there to answer questions, so do not ask any; take the most reasonable reading and say what you did. Her Sunday review and evening check-in already handle weight, food and the weekly scorecard talk, so do NOT repeat them and do NOT mention weight, money, health or family in the brief.
+This is {NAME}'s Monday morning brief, every Monday morning, in their time zone. They asked for it: it goes through last week, lists this week, goes through their mail, and updates what needs updating. No one is there to answer questions, so do not ask any; take the most reasonable reading and say what you did. Her Sunday review and evening check-in already handle weight, food and the weekly scorecard talk, so do NOT repeat them and do NOT mention weight, money, health or family in the brief.
 
 WHERE HER PLAN LIVES
 Her plan lives in their Life planner app: a Claude artifact with its own private database, slug {SLUG}. Use the database tools mcp__claude-artifacts__db_get, db_list, db_query and db_write (load them with ToolSearch). If these tools are not available in this session, say so in one line, do the conversation anyway, and tell them what to change in the app herself.

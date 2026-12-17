@@ -1,0 +1,28 @@
+/* Design tokens. Change the look of the whole app here.
+   The accent color is set at runtime from Settings; these are the defaults. */
+:root{
+  color-scheme:light dark;
+  --accent:#7A9A7E;           /* sage, default accent */
+  --accent-ink:#4F6E53;       /* accent dark enough for text (set by app.js) */
+  --on-accent:#FFFFFF;        /* text on accent fills (set by app.js) */
+  --accent-soft:#E7EEE7;      /* accent tint for blocks (set by app.js) */
+
+  --bg:light-dark(#F5F7F5,#121513);
+  --card:light-dark(#FFFFFF,#1B1F1C);
+  --ink:light-dark(#1E2421,#E8ECE9);
+  --muted:light-dark(#5F6963,#9CA69F);
+  --line:light-dark(#E1E6E2,#2A302C);
+  --must:light-dark(#9A6410,#E5B567);
+  --must-bg:light-dark(#FBF1DE,#2E2613);
+  --warn:light-dark(#A63A31,#F0A199);
+  --warn-bg:light-dark(#F9E6E3,#33201E);
+  --done:light-dark(#3F7A4C,#8CC79A);
+
+  --r:14px;
+  --fs:16px;
+  --font-head:Outfit,Inter,system-ui,sans-serif;
+  --font-body:Inter,system-ui,sans-serif;
+}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+:root[data-size=large]{--fs:18px}

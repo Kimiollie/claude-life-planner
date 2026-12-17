@@ -8,6 +8,20 @@ A daily, weekly, monthly and yearly goal tracker and dashboard built in Claude, 
 
 ![Today: a timeline of the day, lists to plan from, and this week's progress](docs/screenshots/today.png)
 
+## Install
+
+Install it once, then say **"set up my life planner"**. Claude asks you a few questions (about 10 minutes), builds the planner in your own account, and sets up your check-ins.
+
+| Where you use Claude | How to install |
+|---|---|
+| **Claude app** (web or desktop) | Download [life-planner-setup.zip](https://github.com/Kimiollie/claude-life-planner/releases/latest/download/life-planner-setup.zip). In Claude, open **Plugins → Add → Upload plugin** and choose the file. |
+| **Claude app, as a marketplace** | **Plugins → Add → Add marketplace** and enter `Kimiollie/claude-life-planner`, if your account offers it. You then get updates. |
+| **Claude Code** | `/plugin install life-planner --marketplace Kimiollie/claude-life-planner` |
+
+The planner itself runs in the Claude app, because it is a Claude artifact. In Claude Code the skill tells you to finish in the app.
+
+Your answers stay in your own Claude account. Nothing goes back to this repo.
+
 ## What it does
 
 - **Today:** a timeline of your day. Drag tasks to change the time, drag the bottom edge to change the length, and drop one task on another to swap them. One task is marked "must happen".
@@ -48,9 +62,10 @@ app/
   tokens.css     colors, type and sizes in one place
   demo-data.js   a made-up person, for running the page outside Claude
 docs/            design and data model
-skill/           the setup skill: interview, build, check-ins
+skills/          the setup skill, with its own copy of the app and check-ins
+.claude-plugin/   plugin and marketplace manifests
 prompts/         check-in templates with placeholders
-scripts/         check that blocks private data from being committed
+scripts/         privacy check, and build-plugin.sh (copies the app into the skill, makes the ZIP)
 tests/           end-to-end tests and the screenshot script
 ```
 
@@ -73,8 +88,4 @@ npm test                 # drag, swap, undo, resize, setup interview, phone layo
 npm run screenshots      # rebuilds docs/screenshots from the demo person
 ```
 
-## Use it in Claude
-
-Add `skill/SKILL.md` as a skill in Claude, then say "set up my life planner". Claude asks you a few questions (about 10 minutes), builds the app in your account, writes your areas, trackers and goals, and creates your check-ins from `prompts/`.
-
-Your answers stay in your own Claude account. Nothing goes back to this repo.
+After changing `app/` or `prompts/`, run `./scripts/build-plugin.sh` so the skill's copy matches. The tests on GitHub check this. To release, push a tag such as `v1.0.1`: GitHub builds the ZIP and attaches it to the release.

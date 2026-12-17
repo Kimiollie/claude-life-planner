@@ -78,9 +78,9 @@ The check-ins are Claude scheduled tasks, not code in the app. Each run is a fre
 
 Two rules keep the app and the check-ins from fighting: a task the user moved or added gets `byUser: true`, and check-ins never change those. And every write sends the version it read (`ifVersion`), so a write based on old data is refused, not saved over newer data.
 
-### 5. Setup (`skill/SKILL.md`)
+### 5. Setup (`skills/life-planner-setup/SKILL.md`)
 
-A Claude skill that interviews a new user, builds the artifact from `app/`, declares its capabilities, writes `settings/main` and the first goals, and creates the check-ins from `prompts/`. The app also has its own shorter interview ("Set up with Claude"), which can only write settings and goals, never scheduled tasks.
+A Claude skill, shipped as a plugin (`.claude-plugin/`), that interviews a new user, builds the artifact from its own copy of `app/`, declares its capabilities, writes `settings/main` and the first goals, and creates the check-ins from `prompts/`. The app also has its own shorter interview ("Set up with Claude"), which can only write settings and goals, never scheduled tasks.
 
 ## Privacy
 

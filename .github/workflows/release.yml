@@ -1,0 +1,17 @@
+# On a tag like v1.0.0: build the skill ZIP and attach it to a GitHub release.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/build-plugin.sh --zip
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/life-planner-setup.zip
+          generate_release_notes: true
