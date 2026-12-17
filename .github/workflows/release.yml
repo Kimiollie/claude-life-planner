@@ -1,6 +1,8 @@
-# On a tag like v1.0.0: build the skill ZIP and attach it to a GitHub release.
+# When a release is published on GitHub (or a v* tag is pushed): build the skill ZIP and attach it.
 name: Release
 on:
+  release:
+    types: [published]
   push:
     tags: ['v*']
 permissions:

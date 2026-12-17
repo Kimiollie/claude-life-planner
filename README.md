@@ -88,4 +88,4 @@ npm test                 # drag, swap, undo, resize, setup interview, phone layo
 npm run screenshots      # rebuilds docs/screenshots from the demo person
 ```
 
-After changing `app/` or `prompts/`, run `./scripts/build-plugin.sh` so the skill's copy matches. The tests on GitHub check this. To release, push a tag such as `v1.0.1`: GitHub builds the ZIP and attaches it to the release.
+After changing `app/` or `prompts/`, run `./scripts/build-plugin.sh` so the skill's copy matches. The tests on GitHub check this. To release, publish a new release on GitHub (Releases → Draft a new release, tag such as `v1.0.1`): GitHub builds the ZIP and attaches it.
