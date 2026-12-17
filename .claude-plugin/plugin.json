@@ -2,7 +2,7 @@
   "name": "life-planner",
   "displayName": "Life Planner",
   "description": "Builds your own day, week, month and year planner in Claude, with trackers, Google Calendar sync and AI check-ins. Claude interviews you first, so it fits your life.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": { "name": "Kim Tran", "url": "https://github.com/Kimiollie" },
   "homepage": "https://kimiollie.github.io/claude-life-planner/",
   "repository": "https://github.com/Kimiollie/claude-life-planner",
