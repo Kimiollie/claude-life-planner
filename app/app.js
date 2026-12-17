@@ -28,21 +28,73 @@ const clone = o => JSON.parse(JSON.stringify(o ?? null));
 const round1 = n => Math.round(n*10)/10;
 
 /* ---------- defaults ---------- */
+// A new planner starts empty: areas, trackers, warnings and lists come from the setup interview
+// (skill/SKILL.md), from "Set up with Claude" in Settings, or from the person's own edits.
 const DEF = {
   vision: '',
   theme: { accent:'#7A9A7E', mode:'auto', size:'normal' },
-  targets: { upBy:'07:30', upDays:5, library:3, workouts:2, appsMax:8, techMax:3, hobbyH:3, weekH:35, dayH:7 },
-  rules: { dayHours:true, weekHours:true, weekend:true, apps:true, wake:true },
-  sheet: { id:'', tab:'', tech:'A,B', paid:'C,D' },
   calendar: { sync:false },
-  credits: { done:0, total:240 },
-  weight: { goal:null, targets:[] },
   monthFocus: {},
-  places: ['Home','Library','Café','Gym','Outside'],
+  areas: [],
+  trackers: [],
+  warnings: [
+    { id:'w-day', type:'dayHours', on:true, limit:8, message:'Your limit is {limit} h. Move something to another day.' },
+    { id:'w-week', type:'weekHours', on:true, limit:40, message:'Your limit is {limit} h. Cut before adding.' },
+    { id:'w-weekend', type:'weekend', on:true, message:'Keep at least one weekend day fully free.' },
+  ],
+  kinds: [
+    { id:'work', label:'Work', work:true }, { id:'app', label:'Applications', work:true },
+    { id:'move', label:'Workout or walk' }, { id:'hobby', label:'Hobby' },
+    { id:'break', label:'Break or travel' }, { id:'other', label:'Other', carry:true },
+  ],
+  places: ['Home','Work','Outside'],
+  hobbies: [],
 };
-const KINDS = [['work','Work'],['app','Applications'],['move','Workout or walk'],['hobby','Hobby'],['break','Break or travel'],['other','Other']];
-const WORK_KINDS = new Set(['work','app']);
+const AREA_SUGGESTIONS = ['Career or job search','Studies','Health and fitness','Food','Sleep','Money','Home','Family and relationships','Friends','Hobbies and creativity','Mental wellbeing','Learning'];
+const TRACKER_TYPES = [['number','Daily number'],['note','Daily note'],['habit','Yes/no habit'],['taskcount','Count from tasks'],['hours','Hours from tasks'],['sheet','Count from a Google Sheet'],['progress','Progress toward a total']];
+const WARN_TYPES = [['dayHours','Too many work hours in a day'],['weekHours','Too many work hours in a week'],['weekend','Work on both weekend days'],['over','A tracker goes over its limit'],['late','Late mornings in a row']];
 const PRESETS = [['Sage','#7A9A7E'],['Dusty rose','#C08497'],['Lavender','#9B8EC4'],['Ocean blue','#4A7FB0'],['Terracotta','#C2673F'],['Sand','#C8A878'],['Teal','#2F8F89'],['Graphite','#5B6166']];
+
+// Planners made before areas existed kept fixed fields (targets, rules, sheet, weight, credits).
+// This turns them into areas, trackers and warnings that behave the same way.
+function migrate(st) {
+  if ((st.areas && st.areas.length) || !st.targets) return st;
+  const T = st.targets, sh = st.sheet || {}, w = st.weight || {}, c = st.credits || {}, R = st.rules || {};
+  const sheet = { sheetId: sh.id || '', tab: sh.tab || '', dateCol: 'Date Applied' };
+  st.areas = [
+    { id:'a-routine', name:'Routine', order:1 }, { id:'a-job', name:'Job search', tab:true, order:2 },
+    { id:'a-study', name:'Studies', tab:true, order:3 }, { id:'a-fit', name:'Fitness', tab:true, order:4 },
+    { id:'a-hobby', name:'Hobbies', order:5 },
+  ];
+  st.trackers = [
+    { id:'t-wake', areaId:'a-routine', name:'Up by ' + T.upBy, type:'habit', from:'wake', by:T.upBy, target:T.upDays, dir:'min', score:true, red:true },
+    { id:'t-lib', areaId:'a-routine', name:'Library days', type:'taskcount', place:'library', count:'days', target:T.library, dir:'min', score:true },
+    { id:'t-gym', areaId:'a-fit', name:'Workouts', type:'taskcount', kinds:['move'], words:'gym, swim, workout', count:'tasks', target:T.workouts, dir:'min', score:true },
+    { id:'t-apps', areaId:'a-job', name:'Applications', type:'sheet', ...sheet, filters:'Status not in Drafted, Pre-registered', target:T.appsMax, dir:'max', score:true },
+    { id:'t-hobby', areaId:'a-hobby', name:'Hobby time', type:'hours', kinds:['hobby'], logs:true, unit:'h', target:T.hobbyH, dir:'min', score:true },
+    { id:'t-work', areaId:'a-routine', name:'Planned work', type:'hours', kinds:['work','app'], planned:true, unit:'h', target:T.weekH, dir:'max', score:true },
+    { id:'t-tech', areaId:'a-job', name:'Tech applications', type:'sheet', ...sheet, filters:'Status not in Drafted, Pre-registered\nLane in ' + (sh.tech || 'A,B'), target:T.techMax, dir:'max' },
+    { id:'t-replies', areaId:'a-job', name:'Replies', type:'sheet', ...sheet, filters:'Furthest stage not in Applied, Drafted, Pre-registered\nFurthest stage not empty', dir:'min' },
+    { id:'t-credits', areaId:'a-study', name:'Credits', type:'progress', value:c.done || 0, total:c.total || 0, unit:'cr' },
+    { id:'t-weight', areaId:'a-fit', name:'Weight', type:'number', key:'kg', unit:'kg', chart:true, goal:w.goal ?? null, targets:w.targets || [], note:"Judged by the weekly average only. One day's number moves 1–2 kg with water." },
+    { id:'t-moved', areaId:'a-fit', name:'Days you moved', type:'taskcount', kinds:['move'], count:'days', target:7, dir:'min' },
+    { id:'t-food', areaId:'a-fit', name:'Food', type:'note', key:'food', extra:true, note:'Notes, no calorie counting.' },
+  ];
+  st.warnings = [
+    { id:'w-day', type:'dayHours', on:R.dayHours !== false, limit:T.dayH, message:'Your limit is {limit} h. Move something to another day.' },
+    { id:'w-week', type:'weekHours', on:R.weekHours !== false, limit:T.weekH, message:'Your limit is {limit} h. Cut before adding.' },
+    { id:'w-weekend', type:'weekend', on:R.weekend !== false, message:'Keep at least one weekend day fully free.' },
+    { id:'w-apps', type:'over', trackerId:'t-apps', on:R.apps !== false, limit:T.appsMax, message:'Your limit is {limit}.' },
+    { id:'w-tech', type:'over', trackerId:'t-tech', on:R.apps !== false, limit:T.techMax, message:'Your limit is {limit}.' },
+    { id:'w-late', type:'late', on:R.wake !== false, after:'09:00', days:2, message:'Tomorrow: leave the house by 9:30. Plan the morning task outside.' },
+  ];
+  st.kinds = clone(DEF.kinds);
+  st.places = st.places || ['Home','Library','Café','Gym','Outside'];
+  st.hobbies = st.hobbies || ['Painting','Travel video editing','Makeup'];
+  st.legacy = { targets:T, rules:R, sheet:sh, weight:w, credits:c };
+  for (const k of ['targets','rules','sheet','weight','credits']) delete st[k];
+  return st;
+}
 
 /* ---------- state ---------- */
 const S = {
@@ -50,12 +102,12 @@ const S = {
   goals: new Map(), tasks: new Map(), days: new Map(), settings: clone(DEF),
   loaded: { goals:false, tasks:false, days:false, settings:false },
   mode: 'loading', undo: [], focus: false,
-  sheet: { state:'off', rows:[], msg:'' }, cal: { state:'', msg:'' },
+  cal: { state:'', msg:'' },
 };
 const deepMerge = (a, b) => { const o = clone(a); for (const k in (b||{})) o[k] = (b[k] && typeof b[k]==='object' && !Array.isArray(b[k]) && o[k] && typeof o[k]==='object' && !Array.isArray(o[k])) ? deepMerge(o[k], b[k]) : b[k]; return o; };
 
 /* ---------- storage ---------- */
-let db = null, mcp = null, downloads = null;
+let db = null, mcp = null, downloads = null, ai = null;
 const queues = new Map();
 function write(col, id, data) {
   const path = `${col}/${id}`;
@@ -122,8 +174,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { ap
 /* ---------- queries ---------- */
 const allTasks = () => [...S.tasks.entries()].map(([id,t]) => ({ id, ...t }));
 const tasksOn = d => allTasks().filter(t => t.date === d).sort((a,b) => (a.start ?? 9999) - (b.start ?? 9999) || (a.order||0)-(b.order||0));
-const CARRY_KINDS = new Set(['work','app','other']);
-const leftovers = () => { const t0 = today(), from = addDays(t0, -14); return allTasks().filter(t => t.date && t.date < t0 && t.date >= from && !t.done && CARRY_KINDS.has(t.kind || 'work')).sort((a,b) => a.date > b.date ? 1 : a.date < b.date ? -1 : (a.start ?? 9999) - (b.start ?? 9999)); };
+const leftovers = () => { const t0 = today(), from = addDays(t0, -14); return allTasks().filter(t => t.date && t.date < t0 && t.date >= from && !t.done && isCarry(t.kind)).sort((a,b) => a.date > b.date ? 1 : a.date < b.date ? -1 : (a.start ?? 9999) - (b.start ?? 9999)); };
 const weekDates = w => [0,1,2,3,4,5,6].map(i => addDays(w, i));
 function pool(scope, period) {
   return allTasks().filter(t => !t.date && t.scope === scope && (t.period === period || (t.period < period && !t.done)))
@@ -134,57 +185,71 @@ const yearGoals = y => goalsList().filter(g => g.level === 'year' && g.period ==
 const monthGoals = m => goalsList().filter(g => g.level === 'month' && monthOf(g.due || '') === m).sort((a,b) => (a.due > b.due ? 1 : -1));
 const activeYear = d => { const y = yearOf(d), n = String(+y + 1); return yearGoals(y).length || !yearGoals(n).length ? y : n; };
 const childGoals = id => goalsList().filter(g => g.parentId === id);
-const workMin = ts => ts.filter(t => WORK_KINDS.has(t.kind || 'work')).reduce((a,t) => a + (t.minutes||0), 0);
 function goalProgress(g) {
-  if (g.metric === 'credits') { const c = S.settings.credits; return { v:c.done, max:c.total, u:' cr' }; }
+  const mt = g.metric ? trackerById(g.metric === 'credits' ? 't-credits' : g.metric) : null;
+  if (mt && mt.type === 'progress') return { v:Number(mt.value)||0, max:Number(mt.total)||1, u:unitOf(mt) };
   const kids = childGoals(g.id);
   return { v: kids.filter(k => k.done).length, max: kids.length || 1, u:'' };
 }
 
-/* ---------- job sheet ---------- */
-function parseSheetDate(s) {
-  const m = String(s||'').trim().match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
-  return m ? `${m[3]}-${pad(m[2])}-${pad(m[1])}` : null;
+/* ---------- Google Sheets trackers ---------- */
+// A "sheet" tracker counts rows of a Google Sheet by a date column, with optional filters,
+// one per line: "Lane in A, B", "Status not in Drafted", "Furthest stage not empty".
+const SHEETS = new Map();
+const sheetKey = tr => `${tr.sheetId}|${tr.tab}`;
+function parseAnyDate(s) {
+  s = String(s || '').trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
+  m = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/); return m ? `${m[3]}-${pad(m[2])}-${pad(m[1])}` : null;
 }
-function sheetStats(fromDate, toDate) {
-  const rows = S.sheet.rows; if (!rows.length) return null;
-  const tech = S.settings.sheet.tech.split(',').map(s => s.trim().toUpperCase()), paid = S.settings.sheet.paid.split(',').map(s => s.trim().toUpperCase());
-  const inRange = rows.filter(r => r.date && r.date >= fromDate && r.date <= toDate && !/draft|pre-?reg/i.test(r.status));
-  const count = l => inRange.filter(r => l.includes(r.lane)).length;
-  return { total: inRange.length, tech: count(tech), paid: count(paid),
-    replies: inRange.filter(r => r.stage && !/^applied$/i.test(r.stage) && !/draft|pre-?reg/i.test(r.stage)).length };
+function parseFilters(text) {
+  return String(text || '').split(/\n|;/).map(l => l.trim()).filter(Boolean).map(l => {
+    let m = l.match(/^(.+?)\s+not empty$/i); if (m) return { col:m[1].trim().toLowerCase(), op:'notempty' };
+    m = l.match(/^(.+?)\s+(not in|in)\s+(.+)$/i);
+    return m ? { col:m[1].trim().toLowerCase(), op:m[2].toLowerCase() === 'in' ? 'in' : 'notin', vals:m[3].split(',').map(v => v.trim().toLowerCase()) } : null;
+  }).filter(Boolean);
 }
-function watchSheet() {
-  const sh = S.settings.sheet;
-  if (watchSheet.stop) { watchSheet.stop(); watchSheet.stop = null; }
-  if (!mcp || !sh.id || !sh.tab) { S.sheet.state = 'off'; return; }
-  S.sheet.state = 'loading';
-  watchSheet.stop = mcp.watchTool('Google Sheets', 'get_values', { spreadsheetId: sh.id, range: `${sh.tab}!A1:Z3000` }, ev => {
-    if (ev.type === 'data') {
-      const p = ev.result.payload; const vals = (p && p.values) || [];
-      const head = (vals[0] || []).map(h => String(h).trim().toLowerCase());
-      const col = n => head.indexOf(n);
-      const iD = col('date applied'), iS = col('status'), iL = col('lane'), iF = col('furthest stage');
-      S.sheet.rows = vals.slice(1).filter(r => r.length).map(r => ({ date: parseSheetDate(r[iD]), status: String(r[iS]||''), lane: String(r[iL]||'').trim().toUpperCase(), stage: String(r[iF]||'') }));
-      S.sheet.state = iD < 0 ? 'columns' : 'ok';
-      S.sheet.at = ev.result.cache ? ev.result.cache.storedAt : Date.now();
-    } else {
-      const c = ev.error && ev.error.code;
-      S.sheet.state = 'error';
-      S.sheet.msg = c === 'needs_reauth' ? 'Reconnect Google Sheets in claude.ai Settings → Connectors.'
-        : c === 'server_not_connected' ? "Google Sheets isn't connected. Check claude.ai Settings → Connectors."
-        : c === 'approval_required' ? 'Reading your job sheet needs your approval.'
-        : c === 'not_in_manifest' ? 'Google Sheets is turned off for this page.'
-        : 'The job sheet could not be read right now.';
-      if (['needs_reauth','server_not_connected','not_in_manifest','blocked_by_policy','approval_required'].includes(c)) S.sheet.rows = [];
-    }
-    render();
-  }, { refetchInterval: 15*60*1000 });
+function sheetState(tr) { return SHEETS.get(sheetKey(tr)) || { state:'off' }; }
+function sheetDates(tr) {
+  const s = SHEETS.get(sheetKey(tr)); if (!s || s.state !== 'ok') return null;
+  const iD = s.head.indexOf(String(tr.dateCol || 'date').trim().toLowerCase()); if (iD < 0) return null;
+  const fs = parseFilters(tr.filters);
+  return s.values.filter(r => fs.every(f => {
+    const i = s.head.indexOf(f.col), v = String(i < 0 ? '' : (r[i] ?? '')).trim().toLowerCase();
+    return f.op === 'notempty' ? v !== '' : f.op === 'in' ? f.vals.includes(v) : !f.vals.includes(v);
+  })).map(r => parseAnyDate(r[iD])).filter(Boolean);
 }
-async function approveSheet() {
-  const sh = S.settings.sheet;
-  try { await mcp.callTool('Google Sheets', 'get_values', { spreadsheetId: sh.id, range: `${sh.tab}!A1:A2` }); watchSheet(); }
-  catch (e) { S.sheet.msg = 'Still no access to the job sheet.'; render(); }
+function watchSheets() {
+  const want = new Map();
+  for (const tr of activeTrackers()) if (tr.type === 'sheet' && tr.sheetId && tr.tab) want.set(sheetKey(tr), tr);
+  for (const [k, s] of SHEETS) if (!want.has(k)) { if (s.stop) s.stop(); SHEETS.delete(k); }
+  if (!mcp) return;
+  for (const [k, tr] of want) {
+    if (SHEETS.has(k)) continue;
+    const s = { state:'loading', head:[], values:[], msg:'' }; SHEETS.set(k, s);
+    s.stop = mcp.watchTool('Google Sheets', 'get_values', { spreadsheetId: tr.sheetId, range: `${tr.tab}!A1:Z3000` }, ev => {
+      if (ev.type === 'data') {
+        const vals = (ev.result.payload && ev.result.payload.values) || [];
+        s.head = (vals[0] || []).map(h => String(h).trim().toLowerCase()); s.values = vals.slice(1).filter(r => r.length); s.state = 'ok';
+      } else {
+        const c = ev.error && ev.error.code; s.state = 'error';
+        s.msg = c === 'needs_reauth' ? 'Reconnect Google Sheets in claude.ai Settings → Connectors.'
+          : c === 'server_not_connected' ? "Google Sheets isn't connected. Check claude.ai Settings → Connectors."
+          : c === 'approval_required' ? 'Reading this sheet needs your approval.'
+          : c === 'not_in_manifest' ? 'Google Sheets is turned off for this page.'
+          : 'The sheet could not be read right now.';
+        if (['needs_reauth','server_not_connected','not_in_manifest','blocked_by_policy','approval_required'].includes(c)) s.values = [];
+      }
+      render();
+    }, { refetchInterval: 15*60*1000 });
+  }
+}
+async function approveSheet(key) {
+  const [id, tab] = key.split('|');
+  try {
+    await mcp.callTool('Google Sheets', 'get_values', { spreadsheetId: id, range: `${tab}!A1:A2` });
+    const s = SHEETS.get(key); if (s && s.stop) s.stop(); SHEETS.delete(key); watchSheets();
+  } catch (e) { toast('Still no access to the sheet.'); }
 }
 
 /* ---------- calendar ---------- */
@@ -221,49 +286,71 @@ async function calRun(id, before) {
   render();
 }
 
-/* ---------- rules and warnings ---------- */
-function warnings(d) {
-  const st = S.settings, T = st.targets, R = st.rules, out = [];
-  const w = monday(d), wd = weekDates(w);
-  if (R.wake) {
-    const late = [addDays(d,-1), addDays(d,-2)].map(x => dayDoc(x).wake).filter(Boolean);
-    if (late.length === 2 && late.every(x => toMin(x) > 9*60)) out.push(['2 days in a row up after 9:00', 'Tomorrow: leave the house by 9:30. Plan the morning task outside.']);
-  }
-  if (R.dayHours) { const m = workMin(tasksOn(d)); if (m > T.dayH*60) out.push([`${round1(m/60)} h of work planned today`, `Your limit is ${T.dayH} h. Move something to another day.`]); }
-  if (R.weekHours) { const m = workMin(wd.flatMap(tasksOn)); if (m > T.weekH*60) out.push([`${round1(m/60)} h planned this week`, `Your limit is ${T.weekH} h. Cut before adding.`]); }
-  if (R.weekend) { const sat = workMin(tasksOn(wd[5])), sun = workMin(tasksOn(wd[6])); if (sat && sun) out.push(['Work on both weekend days', 'Keep at least one weekend day fully free.']); }
-  if (R.apps) {
-    const planned = wd.flatMap(tasksOn).filter(t => t.kind === 'app').reduce((a,t) => a + (t.n||1), 0);
-    const s = sheetStats(wd[0], wd[6]);
-    const sent = s ? s.total : 0;
-    if (Math.max(planned, sent) > T.appsMax) out.push([`${Math.max(planned, sent)} applications this week`, `Your limit is ${T.appsMax}.`]);
-    if (s && s.tech > T.techMax) out.push([`${s.tech} tailored tech applications this week`, `Your limit is ${T.techMax}.`]);
-  }
-  return out;
+/* ---------- areas, trackers, scorecard, warnings ---------- */
+const areaOf = id => (S.settings.areas || []).find(a => a.id === id);
+const activeAreas = () => (S.settings.areas || []).filter(a => !a.archived).sort((a,b) => (a.order||0) - (b.order||0));
+const activeTrackers = () => (S.settings.trackers || []).filter(t => { const a = areaOf(t.areaId); return !a || !a.archived; });
+const trackerById = id => (S.settings.trackers || []).find(t => t.id === id);
+const kindsList = () => S.settings.kinds && S.settings.kinds.length ? S.settings.kinds : DEF.kinds;
+const kindOf = k => kindsList().find(x => x.id === (k || 'work'));
+const isWork = k => !!(kindOf(k) || {}).work;
+const isCarry = k => { const x = kindOf(k); return !!x && (x.carry ?? x.work ?? false); };
+const datesIn = (from, to) => { const out = []; for (let d = from; d <= to; d = addDays(d, 1)) out.push(d); return out; };
+function matchTask(tr, t) {
+  if (tr.kinds && tr.kinds.length && !tr.kinds.includes(t.kind || 'work')) return false;
+  if (tr.place && !String(t.place || '').toLowerCase().includes(String(tr.place).toLowerCase())) return false;
+  if (tr.words) { const ws = String(tr.words).split(',').map(w => w.trim().toLowerCase()).filter(Boolean); if (ws.length && !ws.some(w => String(t.title).toLowerCase().includes(w))) return false; }
+  return true;
 }
+function trackerValue(tr, from, to) {
+  const ds = datesIn(from, to);
+  switch (tr.type) {
+    case 'habit': return tr.from === 'wake'
+      ? ds.filter(d => { const v = dayDoc(d).wake; return v && toMin(v) <= toMin(tr.by || '07:30'); }).length
+      : ds.filter(d => (dayDoc(d).habits || {})[tr.id]).length;
+    case 'taskcount': {
+      const ts = ds.flatMap(tasksOn).filter(t => (tr.planned || t.done) && matchTask(tr, t));
+      return tr.count === 'days' ? new Set(ts.map(t => t.date)).size : tr.count === 'n' ? ts.reduce((a,t) => a + (t.n || 1), 0) : ts.length;
+    }
+    case 'hours': {
+      const m = ds.flatMap(tasksOn).filter(t => (tr.planned || t.done) && matchTask(tr, t)).reduce((a,t) => a + (t.minutes || 0), 0)
+        + (tr.logs ? ds.reduce((a,d) => a + (dayDoc(d).hobby || []).reduce((b,h) => b + (h.m || 0), 0), 0) : 0);
+      return round1(m / 60);
+    }
+    case 'sheet': { const r = sheetDates(tr); return r ? r.filter(d => d >= from && d <= to).length : null; }
+    case 'number': { const v = ds.map(d => dayDoc(d)[tr.key]).filter(x => typeof x === 'number'); return v.length ? round1(v.reduce((a,b) => a + b, 0) / v.length) : null; }
+    case 'progress': return Number(tr.value) || 0;
+    default: return null;
+  }
+}
+const workMin = ts => ts.filter(t => isWork(t.kind)).reduce((a,t) => a + (t.minutes || 0), 0);
+const unitOf = tr => tr.unit ? (tr.unit === 'h' ? ' h' : ' ' + tr.unit) : '';
 function scorecard(w) {
-  const T = S.settings.targets, wd = weekDates(w), ts = wd.flatMap(tasksOn);
-  const up = wd.filter(x => { const v = dayDoc(x).wake; return v && toMin(v) <= toMin(T.upBy); }).length;
-  const lib = new Set(ts.filter(t => /library/i.test(t.place||'') && t.done).map(t => t.date)).size;
-  const work = ts.filter(t => t.kind === 'move' && t.done && /gym|swim|workout/i.test(t.title)).length;
-  const hob = ts.filter(t => t.kind === 'hobby' && t.done).reduce((a,t) => a + (t.minutes||0), 0) + wd.reduce((a,x) => a + (dayDoc(x).hobby||[]).reduce((b,h) => b + (h.m||0), 0), 0);
-  const s = sheetStats(wd[0], wd[6]);
-  const apps = s ? s.total : ts.filter(t => t.kind === 'app' && t.done).reduce((a,t) => a + (t.n||1), 0);
-  return [
-    ['Up by ' + T.upBy, up, T.upDays, '', 'min'],
-    ['Library days', lib, T.library, '', 'min'],
-    ['Workouts', work, T.workouts, '', 'min'],
-    ['Applications' + (s ? '' : ' (from tasks)'), apps, T.appsMax, '', 'max'],
-    ['Hobby time', round1(hob/60), T.hobbyH, ' h', 'min'],
-    ['Planned work', round1(workMin(ts)/60), T.weekH, ' h', 'max'],
-  ];
+  return activeTrackers().filter(t => t.score && t.type !== 'progress').map(tr => [tr.name, trackerValue(tr, w, addDays(w,6)), tr.target, unitOf(tr), tr.dir || 'min', tr.red]);
 }
 function bars(rows) {
-  return rows.map(([n, v, max, u='', kind='min']) => {
-    const p = Math.min(100, Math.round(v / (max || 1) * 100));
-    const over = kind === 'max' && v > max, low = kind === 'min' && /^Up by/.test(n) && p < 60;
-    return `<div class="bar${over?' over':''}${low?' low':''}"><span>${esc(n)}</span><em>${esc(v)} / ${esc(max)}${esc(u)}</em><div class="tr"><i style="width:${p}%"></i></div></div>`;
+  return rows.map(([n, v, max, u = '', kind = 'min', red]) => {
+    const has = typeof v === 'number', hasMax = typeof max === 'number' && max > 0;
+    const p = has && hasMax ? Math.min(100, Math.round(v / max * 100)) : 0;
+    const over = has && hasMax && kind === 'max' && v > max, low = has && red && kind === 'min' && p < 60;
+    return `<div class="bar${over?' over':''}${low?' low':''}"><span>${esc(n)}</span><em>${has ? esc(v) : '—'}${hasMax ? ' / ' + esc(max) : ''}${esc(u)}</em><div class="tr"><i style="width:${p}%"></i></div></div>`;
   }).join('');
+}
+const fill = (msg, w) => String(msg || '').replace(/\{limit\}/g, w.limit ?? '').replace(/\{after\}/g, w.after ?? '').replace(/\{days\}/g, w.days ?? '');
+function warnings(d) {
+  const out = [], w = monday(d), wd = weekDates(w);
+  for (const x of (S.settings.warnings || [])) {
+    if (!x.on) continue;
+    if (x.type === 'dayHours') { const m = workMin(tasksOn(d)); if (m > (x.limit || 0) * 60) out.push([`${round1(m/60)} h of work planned today`, fill(x.message, x)]); }
+    if (x.type === 'weekHours') { const m = workMin(wd.flatMap(tasksOn)); if (m > (x.limit || 0) * 60) out.push([`${round1(m/60)} h planned this week`, fill(x.message, x)]); }
+    if (x.type === 'weekend') { if (workMin(tasksOn(wd[5])) && workMin(tasksOn(wd[6]))) out.push(['Work on both weekend days', fill(x.message, x)]); }
+    if (x.type === 'over') { const tr = trackerById(x.trackerId); const v = tr ? trackerValue(tr, wd[0], wd[6]) : null; if (typeof v === 'number' && v > x.limit) out.push([`${v} ${tr.name.toLowerCase()} this week`, fill(x.message, x)]); }
+    if (x.type === 'late') {
+      const n = x.days || 2, ws = [...Array(n)].map((_,i) => dayDoc(addDays(d, -(i+1))).wake).filter(Boolean);
+      if (ws.length === n && ws.every(v => toMin(v) > toMin(x.after || '09:00'))) out.push([`${n} days in a row up after ${x.after}`, fill(x.message, x)]);
+    }
+  }
+  return out;
 }
 const alertsHtml = d => warnings(d).map(([a,b]) => `<div class="alert"><strong>${esc(a)}</strong>${esc(b)}</div>`).join('');
 
@@ -339,20 +426,13 @@ function viewWeek() {
       <ul class="list dropzone" data-drop="day" data-date="${d}">${ts.map(t => itemHtml(t)).join('')}</ul>
       <button class="add" data-act="add" data-date="${d}" aria-label="Add task on ${DOW[i]}">+</button></div>`;
   }).join('');
-  const s = sheetStats(wd[0], wd[6]);
-  const sheetCard = S.settings.sheet.id
-    ? `<section class="card"><h2>Job search <span>this week</span></h2>${
-        S.sheet.state === 'ok' && s ? `<div class="row"><div><div class="big">${s.total}</div><span class="muted small">sent</span></div><div><div class="big">${s.tech}</div><span class="muted small">tech</span></div><div><div class="big">${s.paid}</div><span class="muted small">paid jobs</span></div><div><div class="big">${s.replies}</div><span class="muted small">replies</span></div></div>`
-        : S.sheet.state === 'error' ? `<p class="small">${esc(S.sheet.msg)}</p><button class="btn" data-act="approvesheet">Allow reading the job sheet</button>`
-        : S.sheet.state === 'columns' ? `<p class="small">The sheet needs these columns: Date Applied, Status, Lane, Furthest stage.</p>`
-        : '<p class="muted small">Reading your job sheet…</p>'}</section>`
-    : `<section class="card"><h2>Job search</h2><p class="muted small">Add your job sheet in Settings to count applications here.</p></section>`;
+  const logs = activeTrackers().some(t => t.logs);
   return `<div class="row" style="margin-bottom:12px"><button class="btn" data-act="wprev" aria-label="Previous week">‹</button><strong>${shortDate(w)} – ${shortDate(wd[6])}</strong><button class="btn" data-act="wnext" aria-label="Next week">›</button><button class="btn" data-act="wnow">This week</button></div>
     <div class="week">${cols}</div>
     <div class="grid2" style="margin-top:16px">
       <section class="card"><h2>This week's list <span>drag onto a day</span></h2><ul class="list dropzone" data-drop="pool" data-scope="week" data-period="${w}">${pool('week', w).map(t => itemHtml(t)).join('') || '<li class="muted small">Drop tasks here</li>'}</ul><button class="add" data-act="add" data-scope="week" data-period="${w}">+ Add</button></section>
       <div class="stack">${alertsHtml(today() >= wd[0] && today() <= wd[6] ? today() : wd[0])}
-        <section class="card"><h2>Scorecard</h2>${bars(scorecard(w))}<button class="btn" data-act="hobby">+ Log hobby time</button></section>${sheetCard}</div>
+        <section class="card"><h2>Scorecard</h2>${bars(scorecard(w)) || '<p class="muted small">Add trackers to your scorecard in Settings → Areas.</p>'}${logs ? '<button class="btn" data-act="hobby">+ Log time</button>' : ''}</section></div>
     </div>`;
 }
 
@@ -389,99 +469,212 @@ function viewYear() {
   }).join('');
   const prios = gs.map(g => { const p = goalProgress(g); const kids = childGoals(g.id).sort((a,b) => a.due > b.due ? 1 : -1); const next = kids.find(k => !k.done);
     return `<div style="margin-bottom:6px">${bars([[g.title, p.v, p.max, p.u]])}<div class="row small muted" style="margin-top:-8px">${next ? 'Next: ' + esc(next.title) + ' · ' + shortDate(next.due) : 'All milestones done'}<button class="more" data-act="gmenu" data-id="${esc(g.id)}" aria-label="Options for ${esc(g.title)}">⋯</button></div></div>`; }).join('');
-  const all = sheetStats('0000-01-01', '9999-12-31');
   return `<div class="grid2"><div class="stack">
       <section class="card"><h2>${y} priorities</h2>${prios || '<p class="muted small">No priorities yet.</p>'}<button class="add" data-act="yadd" data-year="${y}">+ Add priority</button></section>
       <section class="card"><h2>Milestones by month <span>tap a month</span></h2><div class="strip">${strip}</div></section>
     </div><div class="stack">
-      <section class="card"><h2>Studies</h2>${bars([['Credits', S.settings.credits.done, S.settings.credits.total, ' cr']])}</section>
-      ${all ? `<section class="card"><h2>Job search <span>whole sheet</span></h2><div class="row"><div><div class="big">${all.total}</div><span class="muted small">sent</span></div><div><div class="big">${all.replies}</div><span class="muted small">replies</span></div></div></section>` : ''}
+      ${progressCard()}
       <section class="card"><h2>This year's list</h2><ul class="list dropzone" data-drop="pool" data-scope="year" data-period="${y}">${pool('year', y).map(t => itemHtml(t)).join('') || '<li class="muted small">Nothing waiting</li>'}</ul><button class="add" data-act="add" data-scope="year" data-period="${y}">+ Add</button></section>
     </div></div>`;
 }
 
-function weightSeries() {
-  const pts = [...S.days.entries()].filter(([,v]) => typeof v.kg === 'number').map(([d,v]) => [d, v.kg]).sort();
-  const weeks = new Map();
-  for (const [d,kg] of pts) { const w = monday(d); if (!weeks.has(w)) weeks.set(w, []); weeks.get(w).push(kg); }
-  const avg = [...weeks.entries()].map(([w,a]) => [addDays(w,6), round1(a.reduce((x,y)=>x+y,0)/a.length)]);
-  return { pts, avg, targets: (S.settings.weight.targets || []).slice().sort() };
+function progressCard() {
+  const ps = activeTrackers().filter(t => t.type === 'progress');
+  return ps.length ? `<section class="card"><h2>Progress</h2>${bars(ps.map(t => [t.name, Number(t.value) || 0, Number(t.total) || 0, unitOf(t)]))}</section>` : '';
 }
-function viewFitness() {
-  const d = S.day, w = monday(d), wd = weekDates(w), dd = dayDoc(d);
-  const moveDays = wd.map(x => tasksOn(x).some(t => t.kind === 'move' && t.done));
-  const workouts = wd.flatMap(tasksOn).filter(t => t.kind === 'move' && t.done && /gym|swim|workout/i.test(t.title)).length;
-  const { avg } = weightSeries(); const last = avg[avg.length-1];
-  const food = [...Array(7)].map((_,i) => addDays(d, -i)).map(x => [x, dayDoc(x)]).filter(([,v]) => v.food || v.well || v.change);
-  return `<div class="grid2"><div class="stack">
-      <section class="card"><h2>Weight <span>weekly average${S.settings.weight.goal ? ' · goal ' + esc(S.settings.weight.goal) + ' kg' : ''}</span></h2>
-        <svg class="chart" id="wchart" role="img" aria-label="Weekly average weight against target"></svg>
-        <p class="muted small">Judged by the weekly average only. One day's number moves 1–2 kg with water.</p>
-        <div class="quick"><label for="kg">${d === today() ? 'Weight this morning' : 'Weight on ' + shortDate(d)}</label><input id="kg" inputmode="decimal" placeholder="kg" value="${dd.kg ?? ''}">${last ? `<span>Last weekly average: <strong>${last[1]} kg</strong></span>` : ''}</div></section>
-      <section class="card"><h2>Food <span>notes, no calorie counting</span></h2>
-        <label class="small muted" for="food">Note for ${shortDate(d)}</label><textarea id="food" placeholder="What you ate, in a few words">${esc(dd.food || '')}</textarea>
-        <div class="food" style="margin-top:12px">${food.map(([x,v]) => `<div><b>${shortDate(x)}</b>${esc(v.food || '')}${v.well ? `<br><span class="muted">Went well: ${esc(v.well)}</span>` : ''}${v.change ? `<br><span class="muted">Small change: ${esc(v.change)}</span>` : ''}</div>`).join('') || '<p class="muted small">No notes this week yet.</p>'}</div></section>
-    </div><div class="stack">
-      <section class="card"><h2>Movement <span>this week</span></h2>
-        ${bars([['Workouts', workouts, S.settings.targets.workouts]])}
-        <h3>Days you moved</h3><div class="dots">${moveDays.map((on,i) => `<span class="${on?'on':''}" aria-label="${DOW[i]}: ${on?'moved':'no movement'}">${DOW[i][0]}</span>`).join('')}</div>
-        <p class="muted small">A done gym, swim or walk task counts automatically.</p></section>
-    </div></div>`;
+function weekHistory(tr, w, n = 4) {
+  return [...Array(n)].map((_,i) => { const s = addDays(w, -7*(n-i)); const v = trackerValue(tr, s, addDays(s, 6)); return `${shortDate(s)}: ${v ?? '—'}`; }).join(' · ');
 }
-function drawWeightChart() {
-  const svg = $('wchart'); if (!svg) return;
-  const W = svg.clientWidth || 600, H = 240, P = { l:36, r:12, t:12, b:26 };
-  const { pts, avg, targets } = weightSeries();
-  const recentFrom = addDays(today(), -84), farTo = addDays(today(), 21);
-  const tp = targets.filter(([d]) => d >= recentFrom && d <= farTo);
-  const all = [...pts.filter(([d]) => d >= recentFrom), ...tp, ...avg.filter(([d]) => d >= recentFrom)];
-  if (!all.length) { svg.innerHTML = `<text x="12" y="30" fill="currentColor" font-size="14">No weight entries yet.</text>`; return; }
-  const ds = all.map(([d]) => parse(d).getTime()), ks = all.map(([,k]) => k);
-  const x0 = Math.min(...ds), x1 = Math.max(...ds, x0 + 864e5), k0 = Math.floor(Math.min(...ks)) - 0.5, k1 = Math.ceil(Math.max(...ks)) + 0.5;
-  const X = d => P.l + (parse(d).getTime() - x0) / (x1 - x0) * (W - P.l - P.r), Y = k => P.t + (k1 - k) / (k1 - k0) * (H - P.t - P.b);
-  const css = getComputedStyle(document.documentElement), line = css.getPropertyValue('--line'), muted = css.getPropertyValue('--muted'), acc = css.getPropertyValue('--accent-ink');
-  let g = '';
-  const step = Math.max(1, Math.round((k1 - k0) / 4));
-  for (let k = Math.ceil(k0); k <= k1; k += step) g += `<line x1="${P.l}" x2="${W-P.r}" y1="${Y(k)}" y2="${Y(k)}" stroke="${line}"/><text x="4" y="${Y(k)+4}" font-size="11" fill="${muted}">${k}</text>`;
-  if (tp.length > 1) g += `<polyline fill="none" stroke="${muted}" stroke-dasharray="5 4" stroke-width="1.5" points="${tp.map(([d,k]) => `${X(d)},${Y(k)}`).join(' ')}"/>`;
-  for (const [d,k] of pts.filter(([d]) => d >= recentFrom)) g += `<circle cx="${X(d)}" cy="${Y(k)}" r="2.5" fill="${muted}" opacity=".45"/>`;
-  const av = avg.filter(([d]) => d >= recentFrom);
-  if (av.length) g += `<polyline fill="none" stroke="${acc}" stroke-width="2.5" points="${av.map(([d,k]) => `${X(d)},${Y(k)}`).join(' ')}"/>` + av.map(([d,k]) => `<circle cx="${X(d)}" cy="${Y(k)}" r="4" fill="${acc}"><title>${shortDate(d)}: ${k} kg</title></circle>`).join('');
-  const lab = [x0, (x0+x1)/2, x1].map(t => { const d = ymd(new Date(t)); return `<text x="${Math.min(W-40, Math.max(P.l, X(d)-16))}" y="${H-6}" font-size="11" fill="${muted}">${shortDate(d)}</text>`; }).join('');
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  svg.innerHTML = g + lab + `<text x="${W-P.r}" y="14" text-anchor="end" font-size="11" fill="${muted}">— average · - - target</text>`;
+function trackerCard(tr, d, w) {
+  const dd = dayDoc(d), wd = weekDates(w), isToday = d === today();
+  if (tr.type === 'number') {
+    const avg = trackerValue(tr, w, addDays(w, 6)), v = dd[tr.key];
+    return { main:true, html:`<section class="card"><h2>${esc(tr.name)} <span>weekly average${tr.goal != null && tr.goal !== '' ? ' · goal ' + esc(tr.goal) + esc(unitOf(tr)) : ''}</span></h2>
+      ${tr.chart ? `<svg class="chart" data-chart="${esc(tr.id)}" role="img" aria-label="${esc(tr.name)}: weekly average against target"></svg>` : ''}
+      ${tr.note ? `<p class="muted small">${esc(tr.note)}</p>` : ''}
+      <div class="quick"><label for="n-${esc(tr.id)}">${isToday ? esc(tr.name) + ' today' : esc(tr.name) + ' on ' + shortDate(d)}</label><input id="n-${esc(tr.id)}" data-trk-num="${esc(tr.id)}" inputmode="decimal" placeholder="${esc(tr.unit || '')}" value="${esc(v ?? '')}">${avg != null ? `<span>This week: <strong>${avg}${esc(unitOf(tr))}</strong></span>` : ''}</div></section>` };
+  }
+  if (tr.type === 'note') {
+    const last = [...Array(7)].map((_,i) => addDays(d, -i)).map(x => [x, dayDoc(x)]).filter(([,v]) => v[tr.key] || (tr.extra && (v.well || v.change)));
+    return { main:true, html:`<section class="card"><h2>${esc(tr.name)} ${tr.note ? `<span>${esc(tr.note)}</span>` : ''}</h2>
+      <label class="small muted" for="o-${esc(tr.id)}">Note for ${shortDate(d)}</label><textarea id="o-${esc(tr.id)}" data-trk-note="${esc(tr.id)}" placeholder="A few words">${esc(dd[tr.key] || '')}</textarea>
+      <div class="food" style="margin-top:12px">${last.map(([x,v]) => `<div><b>${shortDate(x)}</b>${esc(v[tr.key] || '')}${tr.extra && v.well ? `<br><span class="muted">Went well: ${esc(v.well)}</span>` : ''}${tr.extra && v.change ? `<br><span class="muted">Small change: ${esc(v.change)}</span>` : ''}</div>`).join('') || '<p class="muted small">No notes this week yet.</p>'}</div></section>` };
+  }
+  if (tr.type === 'habit') {
+    const dots = wd.map((x,i) => {
+      const on = tr.from === 'wake' ? (dayDoc(x).wake && toMin(dayDoc(x).wake) <= toMin(tr.by || '07:30')) : !!(dayDoc(x).habits || {})[tr.id];
+      const label = tr.from === 'wake' ? (dayDoc(x).wake || DOW[i][0]) : DOW[i][0];
+      return tr.from === 'wake' ? `<span class="${on?'on':''}" title="${DOW[i]}">${esc(label.length > 2 ? label : DOW[i][0])}</span>`
+        : `<button class="${on?'on':''}" data-act="habit" data-id="${esc(tr.id)}" data-date="${x}" aria-pressed="${on}" aria-label="${esc(tr.name)} on ${DOW[i]}">${DOW[i][0]}</button>`;
+    }).join('');
+    return { main:false, html:`<section class="card"><h2>${esc(tr.name)} <span>this week</span></h2>${bars([[ 'Days', trackerValue(tr, w, addDays(w,6)), tr.target, '', tr.dir || 'min', tr.red ]])}<div class="dots">${dots}</div>${tr.from === 'wake' ? '<p class="muted small">From your "I\'m up" button.</p>' : '<p class="muted small">Tap a day to tick it.</p>'}</section>` };
+  }
+  if (tr.type === 'progress') {
+    return { main:false, html:`<section class="card"><h2>${esc(tr.name)}</h2>${bars([[tr.name, Number(tr.value) || 0, Number(tr.total) || 0, unitOf(tr)]])}
+      <div class="row"><label class="small muted">Done <input type="number" style="width:100px" data-trk-prog="${esc(tr.id)}" data-f="value" value="${esc(tr.value ?? 0)}"></label><label class="small muted">Total <input type="number" style="width:100px" data-trk-prog="${esc(tr.id)}" data-f="total" value="${esc(tr.total ?? 0)}"></label></div></section>` };
+  }
+  const v = trackerValue(tr, w, addDays(w, 6));
+  let extra = '';
+  if (tr.type === 'sheet') {
+    const s = sheetState(tr);
+    extra = s.state === 'error' ? `<p class="small">${esc(s.msg)}</p><button class="btn" data-act="approvesheet" data-key="${esc(sheetKey(tr))}">Allow reading the sheet</button>`
+      : s.state === 'ok' && v == null ? `<p class="small">The sheet has no column called "${esc(tr.dateCol)}".</p>`
+      : s.state === 'loading' ? '<p class="muted small">Reading the sheet…</p>' : !tr.sheetId ? '<p class="muted small">Add the sheet link in Settings → Areas.</p>' : '';
+  }
+  return { main:false, html:`<section class="card"><h2>${esc(tr.name)} <span>this week</span></h2>${bars([[ 'This week', v, tr.target, unitOf(tr), tr.dir || 'min', tr.red ]])}${extra}<p class="muted small">Last 4 weeks: ${esc(weekHistory(tr, w))}</p>${tr.logs ? '<button class="btn" data-act="hobby">+ Log time</button>' : ''}</section>` };
 }
-new ResizeObserver(() => drawWeightChart()).observe(document.body);
+function viewArea(aid) {
+  const a = areaOf(aid); if (!a) return '<p class="muted">This area no longer exists.</p>';
+  const d = S.day, w = monday(d), cards = activeTrackers().filter(t => t.areaId === aid).map(tr => trackerCard(tr, d, w));
+  const main = cards.filter(c => c.main).map(c => c.html).join(''), side = cards.filter(c => !c.main).map(c => c.html).join('');
+  if (!cards.length) return `<section class="card"><h2>${esc(a.name)}</h2><p class="muted">No trackers yet.</p><button class="btn" data-act="trkadd" data-area="${esc(a.id)}">+ Add tracker</button></section>`;
+  return `<div class="grid2"><div class="stack">${main || side}</div><div class="stack">${main ? side : ''}</div></div>`;
+}
+function drawCharts() {
+  document.querySelectorAll('svg[data-chart]').forEach(svg => {
+    const tr = trackerById(svg.dataset.chart); if (!tr) return;
+    const W = svg.clientWidth || 600, H = 240, P = { l:36, r:12, t:12, b:26 };
+    const pts = [...S.days.entries()].filter(([,v]) => typeof v[tr.key] === 'number').map(([d,v]) => [d, v[tr.key]]).sort();
+    const weeks = new Map(); for (const [d,k] of pts) { const m = monday(d); if (!weeks.has(m)) weeks.set(m, []); weeks.get(m).push(k); }
+    const avg = [...weeks.entries()].map(([m,a]) => [addDays(m,6), round1(a.reduce((x,y) => x+y, 0) / a.length)]).sort();
+    const from = addDays(today(), -84), to = addDays(today(), 21);
+    const tp = (tr.targets || []).slice().sort().filter(([d]) => d >= from && d <= to);
+    const all = [...pts.filter(([d]) => d >= from), ...tp, ...avg.filter(([d]) => d >= from)];
+    if (!all.length) { svg.setAttribute('viewBox', `0 0 ${W} 60`); svg.innerHTML = `<text x="0" y="30" fill="currentColor" font-size="14">No entries yet.</text>`; return; }
+    const ds = all.map(([d]) => parse(d).getTime()), ks = all.map(([,k]) => k);
+    const x0 = Math.min(...ds), x1 = Math.max(...ds, x0 + 864e5), k0 = Math.floor(Math.min(...ks)) - 0.5, k1 = Math.ceil(Math.max(...ks)) + 0.5;
+    const X = d => P.l + (parse(d).getTime() - x0) / (x1 - x0) * (W - P.l - P.r), Y = k => P.t + (k1 - k) / (k1 - k0) * (H - P.t - P.b);
+    const css = getComputedStyle(document.documentElement), line = css.getPropertyValue('--line'), muted = css.getPropertyValue('--muted'), acc = css.getPropertyValue('--accent-ink');
+    let g = ''; const step = Math.max(1, Math.round((k1 - k0) / 4));
+    for (let k = Math.ceil(k0); k <= k1; k += step) g += `<line x1="${P.l}" x2="${W-P.r}" y1="${Y(k)}" y2="${Y(k)}" stroke="${line}"/><text x="4" y="${Y(k)+4}" font-size="11" fill="${muted}">${k}</text>`;
+    if (tp.length > 1) g += `<polyline fill="none" stroke="${muted}" stroke-dasharray="5 4" stroke-width="1.5" points="${tp.map(([d,k]) => `${X(d)},${Y(k)}`).join(' ')}"/>`;
+    for (const [d,k] of pts.filter(([d]) => d >= from)) g += `<circle cx="${X(d)}" cy="${Y(k)}" r="2.5" fill="${muted}" opacity=".45"/>`;
+    const av = avg.filter(([d]) => d >= from);
+    if (av.length) g += `<polyline fill="none" stroke="${acc}" stroke-width="2.5" points="${av.map(([d,k]) => `${X(d)},${Y(k)}`).join(' ')}"/>` + av.map(([d,k]) => `<circle cx="${X(d)}" cy="${Y(k)}" r="4" fill="${acc}"><title>${shortDate(d)}: ${k}</title></circle>`).join('');
+    const lab = [x0, (x0+x1)/2, x1].map(t => { const d = ymd(new Date(t)); return `<text x="${Math.min(W-40, Math.max(P.l, X(d)-16))}" y="${H-6}" font-size="11" fill="${muted}">${shortDate(d)}</text>`; }).join('');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.innerHTML = g + lab + `<text x="${W-P.r}" y="14" text-anchor="end" font-size="11" fill="${muted}">— average${tp.length > 1 ? ' · - - target' : ''}</text>`;
+  });
+}
+new ResizeObserver(() => drawCharts()).observe(document.body);
 
 function viewSettings() {
-  const st = S.settings, T = st.targets, R = st.rules, th = st.theme;
-  const num = (k, label, stepv = 1) => `<label>${label}<input type="number" step="${stepv}" data-target="${k}" value="${esc(T[k])}"></label>`;
-  const rule = (k, label) => `<label class="toggle"><input type="checkbox" data-rule="${k}" ${R[k]?'checked':''}>${label}</label>`;
+  const st = S.settings, th = st.theme;
+  const typeName = t => (TRACKER_TYPES.find(x => x[0] === t) || ['', t])[1];
+  const trRow = tr => `<div class="goal"><span class="tx">${esc(tr.name)}<small>${esc(typeName(tr.type))}${tr.target != null && tr.target !== '' ? ` · ${tr.dir === 'max' ? 'at most' : 'at least'} ${esc(tr.target)}${esc(unitOf(tr))} a week` : ''}${tr.score ? ' · on scorecard' : ''}</small></span>
+    <button class="btn mini" data-act="trkedit" data-id="${esc(tr.id)}">Edit</button><button class="more" data-act="trkdel" data-id="${esc(tr.id)}" aria-label="Delete ${esc(tr.name)}">✕</button></div>`;
+  const areas = (st.areas || []).slice().sort((a,b) => (!!a.archived - !!b.archived) || (a.order||0) - (b.order||0)).map(a => `<div class="area${a.archived ? ' archived' : ''}">
+      <div class="row"><input data-area-name="${esc(a.id)}" value="${esc(a.name)}" aria-label="Area name" style="flex:1;min-width:140px">
+        <label class="toggle small"><input type="checkbox" data-area-tab="${esc(a.id)}" ${a.tab ? 'checked' : ''}>Own tab</label>
+        <button class="btn mini" data-act="areaclaude" data-id="${esc(a.id)}" ${ai ? '' : 'hidden'}>Adjust with Claude</button>
+        <button class="btn mini" data-act="areaarchive" data-id="${esc(a.id)}">${a.archived ? 'Restore' : 'Archive'}</button>
+        <button class="more" data-act="areadel" data-id="${esc(a.id)}" aria-label="Delete area ${esc(a.name)}">✕</button></div>
+      ${a.archived ? '<p class="muted small">Archived: hidden everywhere, history kept.</p>' : (st.trackers || []).filter(t => t.areaId === a.id).map(trRow).join('') + `<button class="add" data-act="trkadd" data-area="${esc(a.id)}">+ Add tracker</button>`}</div>`).join('');
+  const loose = (st.trackers || []).filter(t => !areaOf(t.areaId));
+  const warnRow = w => { const tr = w.type === 'over' ? trackerById(w.trackerId) : null; const name = (WARN_TYPES.find(x => x[0] === w.type) || ['', w.type])[1];
+    return `<div class="area"><div class="row"><label class="toggle"><input type="checkbox" data-warn="${esc(w.id)}" data-f="on" ${w.on ? 'checked' : ''}>${esc(tr ? tr.name + ' over its limit' : name)}</label><button class="more" data-act="warndel" data-id="${esc(w.id)}" aria-label="Delete warning">✕</button></div>
+      <div class="form">${['dayHours','weekHours','over'].includes(w.type) ? `<label>Limit${w.type === 'over' ? '' : ' (hours)'}<input type="number" step="0.5" data-warn="${esc(w.id)}" data-f="limit" value="${esc(w.limit ?? '')}"></label>` : ''}
+      ${w.type === 'late' ? `<label>Up after<input type="time" data-warn="${esc(w.id)}" data-f="after" value="${esc(w.after || '09:00')}"></label><label>Days in a row<input type="number" min="1" data-warn="${esc(w.id)}" data-f="days" value="${esc(w.days || 2)}"></label>` : ''}
+      <label class="wide">Message<input data-warn="${esc(w.id)}" data-f="message" value="${esc(w.message || '')}" placeholder="What should you do then?"></label></div></div>`; };
+  const kinds = kindsList().map((k,i) => `<div class="row"><input data-kind="${i}" data-f="label" value="${esc(k.label)}" aria-label="Task type name" style="flex:1"><label class="toggle small"><input type="checkbox" data-kind="${i}" data-f="work" ${k.work ? 'checked' : ''}>Counts as work</label><label class="toggle small"><input type="checkbox" data-kind="${i}" data-f="carry" ${(k.carry ?? k.work) ? 'checked' : ''}>Show in "Not done yet"</label></div>`).join('');
   return `<div class="grid2"><div class="stack">
+    <section class="card"><h2>Areas <span>what you track</span></h2>${areas || '<p class="muted small">No areas yet.</p>'}
+      ${loose.length ? `<h3>Not in an area</h3>${loose.map(trRow).join('')}` : ''}
+      <div class="row" style="margin-top:10px"><button class="btn" data-act="areaadd">+ Add area</button><button class="btn primary" data-act="areaclaude" ${ai ? '' : 'hidden'}>Set up an area with Claude</button></div></section>
+    <section class="card"><h2>Warnings</h2>${(st.warnings || []).map(warnRow).join('') || '<p class="muted small">No warnings.</p>'}
+      <div class="row" style="margin-top:10px"><select id="warnType" aria-label="Warning type">${WARN_TYPES.map(([k,n]) => `<option value="${k}">${n}</option>`).join('')}</select><select id="warnTracker" aria-label="Tracker">${activeTrackers().filter(t => t.type !== 'note' && t.type !== 'progress').map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select><button class="btn" data-act="warnadd">+ Add warning</button></div></section>
+    <section class="card"><h2>Lists</h2><div class="form">
+      <label class="wide">Places (comma between)<input data-list="places" value="${esc((st.places || []).join(', '))}"></label>
+      <label class="wide">Hobby ideas (comma between)<input data-list="hobbies" value="${esc((st.hobbies || []).join(', '))}"></label></div>
+      <h3>Task types</h3>${kinds}<button class="add" data-act="kindadd">+ Add task type</button></section>
+  </div><div class="stack">
     <section class="card"><h2>Colors</h2>
       <div class="sw">${PRESETS.map(([n,c]) => `<button class="c" data-act="accent" data-c="${c}" style="background:${c}" aria-label="${n}" title="${n}" aria-pressed="${c.toLowerCase()===th.accent.toLowerCase()}"></button>`).join('')}
         <label class="row small muted">Your own color <input type="color" id="custom" value="${esc(th.accent.toLowerCase())}"></label></div>
       <div class="row" style="margin-top:12px"><span class="seg">${['light','dark','auto'].map(m => `<button data-act="mode" data-m="${m}" aria-pressed="${th.mode===m}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</span>
         <span class="seg">${['normal','large'].map(m => `<button data-act="size" data-s="${m}" aria-pressed="${(th.size||'normal')===m}">${m==='normal'?'Normal text':'Large text'}</button>`).join('')}</span></div></section>
-    <section class="card"><h2>Targets</h2><div class="form">
-      <label>Up by<input type="time" data-target="upBy" value="${esc(T.upBy)}"></label>${num('upDays','Days up on time')}${num('library','Library days')}${num('workouts','Workouts a week')}
-      ${num('appsMax','Max applications a week')}${num('techMax','Max tech applications')}${num('hobbyH','Hobby hours a week',0.5)}${num('weekH','Max work hours a week')}${num('dayH','Max work hours a day',0.5)}</div></section>
-    <section class="card"><h2>Warnings</h2><div class="stack" style="gap:6px">
-      ${rule('dayHours','Too many work hours in a day')}${rule('weekHours','Too many work hours in a week')}${rule('weekend','Work on both weekend days')}${rule('apps','Too many applications')}${rule('wake','Two late mornings in a row')}</div></section>
-    <section class="card"><h2>My plan</h2><div class="form">
-      <label class="wide">One-line vision<input id="vision" value="${esc(st.vision)}" placeholder="Who you are becoming"></label>
-      <label>Credits done<input type="number" data-credits="done" value="${esc(st.credits.done)}"></label><label>Credits total<input type="number" data-credits="total" value="${esc(st.credits.total)}"></label>
-      <label>Weight goal (kg)<input type="number" step="0.1" id="wgoal" value="${esc(st.weight.goal ?? '')}"></label></div></section>
-  </div><div class="stack">
-    <section class="card"><h2>Job sheet</h2><p class="muted small">The app reads your Google Sheet. It needs the columns Date Applied, Status, Lane and Furthest stage.</p><div class="form">
-      <label class="wide">Sheet link or ID<input id="sheetId" value="${esc(st.sheet.id)}" placeholder="https://docs.google.com/spreadsheets/d/…"></label>
-      <label>Tab name<input id="sheetTab" value="${esc(st.sheet.tab)}" placeholder="Applications"></label>
-      <label>Tech lanes<input id="laneTech" value="${esc(st.sheet.tech)}"></label><label>Paid-job lanes<input id="lanePaid" value="${esc(st.sheet.paid)}"></label></div>
-      <p class="small">${S.sheet.state === 'ok' ? `Connected: ${S.sheet.rows.length} rows read.` : S.sheet.state === 'error' ? esc(S.sheet.msg) + ' <button class="btn" data-act="approvesheet">Allow</button>' : S.sheet.state === 'loading' ? 'Reading…' : 'Not connected yet.'}</p></section>
+    <section class="card"><h2>My plan</h2><label class="small muted" for="vision">One-line vision</label><input id="vision" style="width:100%" value="${esc(st.vision)}" placeholder="Who you are becoming"></section>
     <section class="card"><h2>Calendar</h2><label class="toggle"><input type="checkbox" id="calSync" ${st.calendar.sync?'checked':''}>Copy timed tasks to Google Calendar</label><p class="muted small">${esc(S.cal.msg || 'When you move a timed task, its calendar event moves too.')}</p></section>
     <section class="card"><h2>Your data</h2><p class="muted small">Everything is stored in this artifact, inside your account. Export a backup once a month.</p><div class="row"><button class="btn" data-act="export">Export JSON</button><button class="btn" data-act="copyexport">Copy JSON</button></div></section>
     <section class="card"><h2>Feedback</h2><p class="muted small">Something annoying? Write it down. It's read at the monthly review.</p><textarea id="fb" placeholder="What should work better?"></textarea><button class="btn" data-act="feedback" style="margin-top:8px">Save feedback</button></section>
   </div></div>`;
+}
+const saveList = (key, list) => saveSettings({ [key]: list });
+function updItem(key, id, fields) { return saveList(key, (S.settings[key] || []).map(x => x.id === id ? { ...x, ...fields } : x)); }
+function addAreaDialog() {
+  sheet(`<h2>New area</h2><form id="af" class="form">
+    <label class="wide">Name<input id="a-name" list="areaSug" placeholder="Money"><datalist id="areaSug">${AREA_SUGGESTIONS.map(s => `<option value="${esc(s)}">`).join('')}</datalist></label>
+    <label class="toggle wide"><input type="checkbox" id="a-tab" checked>Give it its own tab</label>
+    <p id="a-err" class="small" style="color:var(--warn);grid-column:1/-1;margin:0" hidden></p>
+    <div class="row wide"><button class="btn primary" type="submit">Add area</button><button class="btn" type="button" data-close>Cancel</button></div></form>`, s => {
+    s.querySelector('[data-close]').onclick = closeSheet;
+    $('af').onsubmit = e => { e.preventDefault(); const n = $('a-name').value.trim(); if (!n) { $('a-err').textContent = 'Write a name first.'; $('a-err').hidden = false; return; }
+      const id = 'a-' + uid(); closeSheet(); saveList('areas', [...(S.settings.areas || []), { id, name:n, tab:$('a-tab').checked, order:(S.settings.areas || []).length + 1 }]);
+      toast(`${n} added. Now add a tracker.`); setTimeout(() => editTracker(id), 300); };
+  });
+}
+function editTracker(areaId, id, draft) {
+  const old = id ? trackerById(id) : null;
+  const t = draft || (old ? clone(old) : { areaId, name:'', type:'number', dir:'min', score:false });
+  const typeSel = TRACKER_TYPES.map(([k,n]) => `<option value="${k}" ${t.type===k?'selected':''}>${n}</option>`).join('');
+  const kindBoxes = kindsList().map(k => `<label class="toggle small"><input type="checkbox" class="t-kind" value="${esc(k.id)}" ${(t.kinds || []).includes(k.id) ? 'checked' : ''}>${esc(k.label)}</label>`).join('');
+  const weekly = ['habit','taskcount','hours','sheet'].includes(t.type);
+  const fields = {
+    number: `<label>Unit<input id="t-unit" value="${esc(t.unit || '')}" placeholder="kg"></label><label>Goal<input id="t-goal" type="number" step="0.1" value="${esc(t.goal ?? '')}"></label><label class="toggle"><input type="checkbox" id="t-chart" ${t.chart !== false ? 'checked' : ''}>Show a chart</label>`,
+    note: '',
+    habit: `<label>Comes from<select id="t-from"><option value="">I tick it by hand</option><option value="wake" ${t.from==='wake'?'selected':''}>My "I'm up" time</option></select></label><label>Up by<input type="time" id="t-by" value="${esc(t.by || '07:30')}"></label>`,
+    taskcount: `<label>Count<select id="t-count"><option value="days" ${t.count==='days'?'selected':''}>Days</option><option value="tasks" ${t.count==='tasks'?'selected':''}>Tasks</option><option value="n" ${t.count==='n'?'selected':''}>Number in the task (like applications)</option></select></label><label>Place contains<input id="t-place" value="${esc(t.place || '')}" placeholder="library"></label><label class="wide">Title contains one of (comma between)<input id="t-words" value="${esc(t.words || '')}" placeholder="gym, swim"></label><div class="wide row">${kindBoxes}</div><label class="toggle wide"><input type="checkbox" id="t-planned" ${t.planned ? 'checked' : ''}>Count planned tasks, not only done ones</label>`,
+    hours: `<div class="wide row">${kindBoxes}</div><label class="toggle wide"><input type="checkbox" id="t-planned" ${t.planned ? 'checked' : ''}>Count planned tasks, not only done ones</label><label class="toggle wide"><input type="checkbox" id="t-logs" ${t.logs ? 'checked' : ''}>Also count time logged with "+ Log time"</label>`,
+    sheet: `<label class="wide">Sheet link or ID<input id="t-sheet" value="${esc(t.sheetId || '')}" placeholder="https://docs.google.com/spreadsheets/d/…"></label><label>Tab name<input id="t-tab" value="${esc(t.tab || '')}"></label><label>Date column<input id="t-date" value="${esc(t.dateCol || '')}" placeholder="Date"></label><label class="wide">Filters, one per line (optional)<textarea id="t-filters" placeholder="Status not in Drafted&#10;Lane in A, B&#10;Reply not empty">${esc(t.filters || '')}</textarea></label>`,
+    progress: `<label>Done so far<input type="number" id="t-value" value="${esc(t.value ?? 0)}"></label><label>Total<input type="number" id="t-total" value="${esc(t.total ?? '')}"></label><label>Unit<input id="t-unit" value="${esc(t.unit || '')}" placeholder="cr"></label>`,
+  }[t.type] || '';
+  sheet(`<h2>${old ? 'Edit tracker' : 'New tracker'}${areaOf(t.areaId) ? ' · ' + esc(areaOf(t.areaId).name) : ''}</h2><form id="tkf" class="form">
+    <label class="wide">Name<input id="t-name" value="${esc(t.name)}" placeholder="Sleep hours"></label>
+    <label class="wide">Type<select id="t-type">${typeSel}</select></label>
+    ${fields}
+    ${weekly || t.type === 'number' ? `<label>Weekly target<input type="number" step="0.5" id="t-target" value="${esc(t.target ?? '')}"></label><label>Target means<select id="t-dir"><option value="min" ${t.dir!=='max'?'selected':''}>At least</option><option value="max" ${t.dir==='max'?'selected':''}>At most</option></select></label>` : ''}
+    ${weekly ? `<label class="toggle wide"><input type="checkbox" id="t-score" ${t.score ? 'checked' : ''}>Show on my weekly scorecard</label>` : ''}
+    <label class="wide">Short note (optional)<input id="t-note" value="${esc(t.note || '')}"></label>
+    <p id="t-err" class="small" style="color:var(--warn);grid-column:1/-1;margin:0" hidden></p>
+    <div class="row wide"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" data-close>Cancel</button></div></form>`, s => {
+    s.querySelector('[data-close]').onclick = closeSheet;
+    const read = () => {
+      const v = id => { const el = $(id); return el ? (el.type === 'checkbox' ? el.checked : el.value) : undefined; };
+      const o = { ...t, name: v('t-name').trim(), type: v('t-type'), note: (v('t-note') || '').trim() };
+      const num = x => x === '' || x == null ? null : Number(x);
+      if (v('t-unit') !== undefined) o.unit = v('t-unit').trim();
+      if (v('t-goal') !== undefined) o.goal = num(v('t-goal'));
+      if (v('t-chart') !== undefined) o.chart = v('t-chart');
+      if (v('t-from') !== undefined) { o.from = v('t-from') || undefined; o.by = v('t-by'); }
+      if (v('t-count') !== undefined) o.count = v('t-count');
+      if (v('t-place') !== undefined) o.place = v('t-place').trim();
+      if (v('t-words') !== undefined) o.words = v('t-words').trim();
+      if (v('t-planned') !== undefined) o.planned = v('t-planned');
+      if (v('t-logs') !== undefined) o.logs = v('t-logs');
+      if (s.querySelector('.t-kind')) o.kinds = [...s.querySelectorAll('.t-kind:checked')].map(x => x.value);
+      if (v('t-sheet') !== undefined) { const m = v('t-sheet').match(/\/d\/([a-zA-Z0-9_-]+)/); o.sheetId = m ? m[1] : v('t-sheet').trim(); o.tab = v('t-tab').trim(); o.dateCol = v('t-date').trim(); o.filters = v('t-filters').trim(); }
+      if (v('t-value') !== undefined) { o.value = num(v('t-value')) ?? 0; o.total = num(v('t-total')); }
+      if (v('t-target') !== undefined) { o.target = num(v('t-target')); o.dir = v('t-dir'); }
+      if (v('t-score') !== undefined) o.score = v('t-score');
+      return o;
+    };
+    $('t-type').onchange = () => { const o = read(); closeSheet(); editTracker(areaId, id, o); };
+    $('tkf').onsubmit = e => {
+      e.preventDefault(); const o = read();
+      if (!o.name) { $('t-err').textContent = 'Write a name first.'; $('t-err').hidden = false; return; }
+      if (o.type === 'sheet' && (!o.sheetId || !o.tab || !o.dateCol)) { $('t-err').textContent = 'Add the sheet link, tab name and date column.'; $('t-err').hidden = false; return; }
+      if ((o.type === 'number' || o.type === 'note') && !o.key) o.key = 't_' + uid();
+      const list = S.settings.trackers || [];
+      closeSheet();
+      if (old) updItem('trackers', old.id, o); else saveList('trackers', [...list, { ...o, id:'t-' + uid() }]);
+      toast(old ? 'Tracker saved' : 'Tracker added');
+    };
+  });
+}
+function confirmDialog(text, yes, onYes) {
+  sheet(`<h2>${esc(text)}</h2><div class="row"><button class="btn danger" id="cy">${esc(yes)}</button><button class="btn" data-close>Cancel</button></div>`, s => {
+    s.querySelector('[data-close]').onclick = closeSheet; $('cy').onclick = () => { closeSheet(); onYes(); };
+  });
 }
 
 /* ---------- render ---------- */
@@ -490,16 +683,20 @@ function render() { if (!rq) rq = requestAnimationFrame(doRender); }
 function doRender() {
   rq = 0;
   const v = $('view'), a = document.activeElement, keep = a && a.id && v.contains(a) && /INPUT|TEXTAREA/.test(a.tagName) ? { id:a.id, val:a.value, s:a.selectionStart, e:a.selectionEnd } : null;
-  const titles = { today: longDate(S.day), week:'Week', month:'Month', year:'Year', fitness:'Fitness', settings:'Settings' };
-  $('title').textContent = titles[S.view];
-  $('daynav').hidden = !(S.view === 'today' || S.view === 'fitness');
+  const area = S.view.startsWith('area-') ? areaOf(S.view.slice(5)) : null;
+  const titles = { today: longDate(S.day), week:'Week', month:'Month', year:'Year', settings:'Settings' };
+  $('title').textContent = area ? area.name : titles[S.view] || '';
+  $('daynav').hidden = !(S.view === 'today' || area);
+  const tabs = [['today','Today'],['week','Week'],['month','Month'],['year','Year'], ...activeAreas().filter(a => a.tab).map(a => ['area-' + a.id, a.name])];
+  const navHtml = tabs.map(([v,n]) => `<button data-v="${esc(v)}">${esc(n)}</button>`).join('');
+  if ($('tabs').innerHTML !== navHtml) $('tabs').innerHTML = navHtml;
   $('planTom').hidden = !(S.view === 'today' && S.day === today() && new Date().getHours() >= 17);
   $('visionLine').textContent = S.settings.vision || '';
   document.querySelectorAll('nav.tabs button').forEach(b => b.dataset.v === S.view ? b.setAttribute('aria-current','page') : b.removeAttribute('aria-current'));
   const up = dayDoc(today()).wake; $('up').textContent = up ? `Up at ${up}` : "I'm up"; $('up').classList.toggle('soft', !!up);
   if (S.mode === 'loading') { v.innerHTML = '<p class="muted">Loading your plan…</p>'; return; }
-  v.innerHTML = ({ today:viewToday, week:viewWeek, month:viewMonth, year:viewYear, fitness:viewFitness, settings:viewSettings })[S.view]();
-  if (S.view === 'fitness') drawWeightChart();
+  v.innerHTML = area ? viewArea(area.id) : ({ today:viewToday, week:viewWeek, month:viewMonth, year:viewYear, settings:viewSettings }[S.view] || viewToday)();
+  drawCharts();
   if (keep) { const el = $(keep.id); if (el) { el.value = keep.val; el.focus(); try { el.setSelectionRange(keep.s, keep.e); } catch(e) {} } }
 }
 
@@ -523,7 +720,7 @@ function editTask(id, defaults = {}) {
     <label>Start<input type="time" id="f-start" value="${t.start != null ? pad(Math.floor(t.start/60))+':'+pad(t.start%60) : ''}"></label>
     <label>Minutes<input type="number" id="f-min" min="5" step="5" value="${esc(t.minutes || 60)}"></label>
     <label>Place<input id="f-place" list="places" value="${esc(t.place || '')}"><datalist id="places">${S.settings.places.map(p => `<option value="${esc(p)}">`).join('')}</datalist></label>
-    <label>Type<select id="f-kind">${KINDS.map(([k,n]) => `<option value="${k}" ${t.kind===k?'selected':''}>${n}</option>`).join('')}</select></label>
+    <label>Type<select id="f-kind">${kindsList().map(k => `<option value="${esc(k.id)}" ${t.kind===k.id?'selected':''}>${esc(k.label)}</option>`).join('')}</select></label>
     <label>How many applications<input type="number" id="f-n" min="0" value="${esc(t.n || '')}"></label>
     <label class="wide">Goal<select id="f-goal"><option value="">None</option>${goalOpts}</select></label>
     <label class="toggle wide"><input type="checkbox" id="f-must" ${t.must?'checked':''}>Must happen</label>
@@ -601,9 +798,9 @@ function goalMenu(id) {
   });
 }
 function logHobby() {
-  sheet(`<h2>Log hobby time</h2><form id="hf" class="form">
+  sheet(`<h2>Log time</h2><form id="hf" class="form">
     <label>Date<input type="date" id="h-date" value="${today()}"></label><label>Minutes<input type="number" id="h-min" min="5" step="5" value="60"></label>
-    <label class="wide">What<input id="h-what" list="hob" placeholder="Painting"><datalist id="hob"><option value="Painting"><option value="Travel video editing"><option value="Makeup"></datalist></label>
+    <label class="wide">What<input id="h-what" list="hob" placeholder="What you did"><datalist id="hob">${(S.settings.hobbies || []).map(h => `<option value="${esc(h)}">`).join('')}</datalist></label>
     <div class="row wide"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" data-close>Cancel</button></div></form>`, s => {
     s.querySelector('[data-close]').onclick = closeSheet;
     $('hf').onsubmit = e => { e.preventDefault(); const d = $('h-date').value || today(); const list = [...(dayDoc(d).hobby || []), { m: Number($('h-min').value) || 0, w: $('h-what').value.trim() }]; closeSheet(); patchDay(d, { hobby: list }); toast('Hobby time saved'); };
@@ -645,7 +842,19 @@ document.addEventListener('click', e => {
   if (a === 'accent') return saveSettings({ theme: { accent: b.dataset.c } });
   if (a === 'mode') return saveSettings({ theme: { mode: b.dataset.m } });
   if (a === 'size') return saveSettings({ theme: { size: b.dataset.s } });
-  if (a === 'approvesheet') return approveSheet();
+  if (a === 'approvesheet') return approveSheet(b.dataset.key);
+  if (a === 'habit') { const d = b.dataset.date, h = { ...(dayDoc(d).habits || {}) }; h[id] = !h[id]; return patchDay(d, { habits: h }); }
+  if (a === 'areaadd') return addAreaDialog();
+  if (a === 'areaarchive') { const ar = areaOf(id); return updItem('areas', id, { archived: !ar.archived }).then(watchSheets, () => {}); }
+  if (a === 'areadel') { const ar = areaOf(id); return confirmDialog(`Delete "${ar.name}" and its trackers?`, 'Delete', () => saveSettings({ areas: S.settings.areas.filter(x => x.id !== id), trackers: (S.settings.trackers || []).filter(t => t.areaId !== id) }).then(watchSheets, () => {})); }
+  if (a === 'trkadd') return editTracker(b.dataset.area);
+  if (a === 'trkedit') { const tr = trackerById(id); return editTracker(tr.areaId, id); }
+  if (a === 'trkdel') { const tr = trackerById(id); return confirmDialog(`Delete the tracker "${tr.name}"?`, 'Delete', () => saveSettings({ trackers: S.settings.trackers.filter(t => t.id !== id), warnings: (S.settings.warnings || []).filter(w => w.trackerId !== id) }).then(watchSheets, () => {})); }
+  if (a === 'warnadd') { const type = $('warnType').value, tid = $('warnTracker').value; if (type === 'over' && !tid) return toast('Add a tracker first.');
+    const base = { id:'w-' + uid(), type, on:true, message: type === 'late' ? 'Tomorrow: leave the house early.' : type === 'weekend' ? 'Keep one weekend day free.' : 'Your limit is {limit}.' };
+    return saveList('warnings', [...(S.settings.warnings || []), type === 'over' ? { ...base, trackerId:tid, limit: (trackerById(tid) || {}).target ?? 1 } : type === 'late' ? { ...base, after:'09:00', days:2 } : type === 'weekend' ? base : { ...base, limit: type === 'dayHours' ? 8 : 40 }]); }
+  if (a === 'warndel') return saveList('warnings', (S.settings.warnings || []).filter(w => w.id !== id));
+  if (a === 'kindadd') return saveList('kinds', [...kindsList(), { id:'k-' + uid(), label:'New type' }]);
   if (a === 'export') return exportData(false);
   if (a === 'copyexport') return exportData(true);
   if (a === 'feedback') { const v = $('fb').value.trim(); if (!v) return; put('feedback', uid(), { text:v, date:today() }, { undo:false }); $('fb').value = ''; return toast('Feedback saved'); }
@@ -660,20 +869,18 @@ $('title').addEventListener('dblclick', () => { S.day = today(); S.week = monday
 /* inputs that save on change */
 document.addEventListener('change', e => {
   const el = e.target;
-  if (el.id === 'kg') { const v = parseFloat(String(el.value).replace(',', '.')); patchDay(S.day, { kg: isNaN(v) ? null : v }); return; }
-  if (el.id === 'food') return patchDay(S.day, { food: el.value.trim() });
+  if (el.dataset.trkNum) { const tr = trackerById(el.dataset.trkNum), v = parseFloat(String(el.value).replace(',', '.')); return patchDay(S.day, { [tr.key]: isNaN(v) ? null : v }); }
+  if (el.dataset.trkNote) { const tr = trackerById(el.dataset.trkNote); return patchDay(S.day, { [tr.key]: el.value.trim() }); }
+  if (el.dataset.trkProg) return updItem('trackers', el.dataset.trkProg, { [el.dataset.f]: Number(el.value) || 0 });
+  if (el.dataset.areaName) return updItem('areas', el.dataset.areaName, { name: el.value.trim() || 'Area' });
+  if (el.dataset.areaTab) return updItem('areas', el.dataset.areaTab, { tab: el.checked });
+  if (el.dataset.warn) { const f = el.dataset.f; return updItem('warnings', el.dataset.warn, { [f]: f === 'on' ? el.checked : (f === 'limit' || f === 'days') ? Number(el.value) : el.value }); }
+  if (el.dataset.list) return saveSettings({ [el.dataset.list]: el.value.split(',').map(x => x.trim()).filter(Boolean) });
+  if (el.dataset.kind) { const ks = clone(kindsList()); ks[+el.dataset.kind][el.dataset.f] = el.type === 'checkbox' ? el.checked : el.value.trim(); return saveList('kinds', ks); }
   if (el.id === 'mfocus') return saveSettings({ monthFocus: { [S.month]: el.value.trim() } });
-  if (el.dataset.target) return saveSettings({ targets: { [el.dataset.target]: el.type === 'time' ? el.value : Number(el.value) } });
-  if (el.dataset.rule) return saveSettings({ rules: { [el.dataset.rule]: el.checked } });
-  if (el.dataset.credits) return saveSettings({ credits: { [el.dataset.credits]: Number(el.value) } });
   if (el.id === 'vision') return saveSettings({ vision: el.value.trim() });
-  if (el.id === 'wgoal') return saveSettings({ weight: { goal: el.value ? Number(el.value) : null } });
   if (el.id === 'custom') return saveSettings({ theme: { accent: el.value } });
   if (el.id === 'calSync') return saveSettings({ calendar: { sync: el.checked } });
-  if (['sheetId','sheetTab','laneTech','lanePaid'].includes(el.id)) {
-    const m = $('sheetId').value.match(/\/d\/([a-zA-Z0-9_-]+)/);
-    saveSettings({ sheet: { id: m ? m[1] : $('sheetId').value.trim(), tab: $('sheetTab').value.trim(), tech: $('laneTech').value, paid: $('lanePaid').value } }).then(watchSheet, () => {});
-  }
 });
 document.addEventListener('input', e => { if (e.target.id === 'custom') { S.settings.theme.accent = e.target.value; applyTheme(); } });
 
@@ -758,8 +965,8 @@ document.addEventListener('pointercancel', e => endDrag(e, true));
 document.addEventListener('contextmenu', e => { if (D) e.preventDefault(); });
 
 /* ---------- routing ---------- */
-const VIEWS = ['today','week','month','year','fitness','settings'];
-function route() { const h = location.hash.slice(1); S.view = VIEWS.includes(h) ? h : 'today'; if (S.view === 'week' && !S.weekSet) S.week = monday(S.day); render(); window.scrollTo(0, 0); }
+const VIEWS = ['today','week','month','year','settings'];
+function route() { const h = location.hash.slice(1); S.view = VIEWS.includes(h) || h.startsWith('area-') ? h : 'today'; if (S.view === 'week' && !S.weekSet) S.week = monday(S.day); render(); window.scrollTo(0, 0); }
 addEventListener('hashchange', route);
 setInterval(() => { if (S.view === 'today' && S.day === today()) render(); }, 60000);
 
@@ -776,10 +983,9 @@ function subscribe() {
     }, onErr);
   }
   db.doc('settings/main').onSnapshot(snap => {
-    const prevSheet = JSON.stringify(S.settings.sheet);
-    S.settings = deepMerge(DEF, snap.exists ? snap.data() : {});
+    S.settings = deepMerge(DEF, migrate(clone(snap.exists ? snap.data() : {})));
     applyTheme();
-    if (JSON.stringify(S.settings.sheet) !== prevSheet || S.sheet.state === 'off') watchSheet();
+    watchSheets();
     if (!snap.metadata.fromCache) { S.loaded.settings = true; done(); }
     render();
   }, onErr);

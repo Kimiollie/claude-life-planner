@@ -8,18 +8,33 @@ Dates are local dates as `YYYY-MM-DD`. Times are minutes after midnight (`510` =
 
 ## `settings/main` (one document)
 
+Everything personal lives here, so the code stays the same for everyone.
+
 | Field | Type | Meaning |
 |---|---|---|
 | `vision` | string | One line shown under the title |
 | `theme` | `{accent, mode, size}` | Accent hex color · `light`/`dark`/`auto` · `normal`/`large` |
-| `targets` | object | `upBy` ("07:30"), `upDays`, `library`, `workouts`, `appsMax`, `techMax`, `hobbyH`, `weekH`, `dayH` |
-| `rules` | object | Warnings on or off: `dayHours`, `weekHours`, `weekend`, `apps`, `wake` |
-| `sheet` | object | Job tracker: `id` (Google Sheet id), `tab`, `tech` lanes, `paid` lanes (comma lists) |
-| `calendar` | `{sync}` | Copy timed tasks to Google Calendar |
-| `credits` | `{done, total}` | Study credits |
-| `weight` | `{goal, targets}` | Goal in kg · target line as `[[date, kg], …]` |
+| `areas` | `[{id, name, tab, archived, order}]` | Parts of life the person tracks. `tab` = its own tab. Archived areas are hidden, history kept |
+| `trackers` | `[{id, areaId, name, type, …}]` | What gets counted (below) |
+| `warnings` | `[{id, type, on, limit, message, …}]` | `dayHours`, `weekHours`, `weekend`, `over` (+ `trackerId`), `late` (+ `after`, `days`). `{limit}` in the message is replaced |
+| `kinds` | `[{id, label, work, carry}]` | Task types. `work` counts as work hours, `carry` shows in "Not done yet" |
+| `places`, `hobbies` | string[] | Suggestions in forms |
 | `monthFocus` | `{ "YYYY-MM": text }` | One focus per month |
-| `places` | string[] | Suggestions in the task form |
+| `calendar` | `{sync}` | Copy timed tasks to Google Calendar |
+
+### Tracker types
+
+Every tracker has `name`, optional `target` and `dir` (`min` = at least, `max` = at most, per week), `score` (show on the weekly scorecard), `unit`, `note`.
+
+| Type | Extra fields | Weekly value |
+|---|---|---|
+| `number` | `key`, `chart`, `goal`, `targets` `[[date, value]]` | Average of `days/{date}[key]` |
+| `note` | `key`, `extra` | Text in `days/{date}[key]` (no value) |
+| `habit` | `from: "wake"` + `by`, or ticks in `days/{date}.habits[id]` | Days that meet it |
+| `taskcount` | `kinds`, `place`, `words`, `count` (`days`/`tasks`/`n`), `planned` | Matching tasks |
+| `hours` | `kinds`, `place`, `words`, `planned`, `logs` | Hours of matching tasks (+ logged time) |
+| `sheet` | `sheetId`, `tab`, `dateCol`, `filters` (one per line: `Col in a, b`, `Col not in x`, `Col not empty`) | Rows dated in the week |
+| `progress` | `value`, `total` | `value` of `total` |
 
 ## `goals/{id}`
 
@@ -32,7 +47,7 @@ A year priority or a dated milestone.
 | `short` | string | Short name for chips (priorities) |
 | `period` | `YYYY` | Year of a priority |
 | `order` | number | Sort order of priorities |
-| `metric` | `credits` | Optional: progress comes from `settings.credits` |
+| `metric` | tracker id | Optional: progress comes from a `progress` tracker |
 | `due` | date | Milestone due date |
 | `parentId` | id \| null | The priority a milestone belongs to |
 | `done` | boolean | |
@@ -60,8 +75,8 @@ A priority's progress = done milestones ÷ all milestones linked to it.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `kg` | number | Morning weight |
-| `food` | string | Short food note |
+| `<key>` | number or string | One field per `number` or `note` tracker |
+| `habits` | `{trackerId: true}` | Ticked habits |
 | `well`, `change` | string | Check-in lines: one thing that went well, one small change |
 | `wake` | "HH:MM" | From the "I'm up" button |
 | `hobby` | `[{m, w}]` | Logged hobby minutes and what |
