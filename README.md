@@ -110,4 +110,4 @@ After changing `app/` or `prompts/`, run `./scripts/build-plugin.sh` so the skil
 
 ---
 
-<p align="center"><sub>Made by <a href="https://github.com/Kimiollie">Kim Tran</a> with Claude. Unofficial project, not made by Anthropic. MIT license.</sub></p>
+<p align="center"><sub>Made by <a href="https://github.com/Kimiollie">Kim Tran</a> with Claude. An independent project. MIT license.</sub></p>
