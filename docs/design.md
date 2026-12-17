@@ -24,7 +24,7 @@ can't show "done vs left". One structured source of truth can.
 ## Non-goals
 
 - Not a standalone web app. It runs on claude.ai features.
-- Not a journal. Free writing stays in a separate doc.
+- A short daily journal only, in the Journal tab. Longer writing stays in a separate doc.
 - No money amounts or balances on screen. Money goals are checkboxes.
 
 ## Anti-goals

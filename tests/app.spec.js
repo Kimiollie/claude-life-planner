@@ -52,7 +52,17 @@ test('move a task to tomorrow from its menu', async ({ page }) => {
   await open(page);
   const t = page.locator('#tl .t', { hasText: 'Lunch' });
   await t.locator('[data-act=menu]').click();
-  await page.locator('.sheet [data-m=tomorrow]').click();
+  await expect(page.locator('.sheet .chips.days button')).toHaveCount(7);
+  await expect(page.locator('.sheet .chips.days button').first()).toHaveText('Today');
+  await page.locator('.sheet .chips.days button').nth(1).click();
+  await expect(page.locator('#tl .t', { hasText: 'Lunch' })).toHaveCount(0);
+});
+
+test('move a task to a list from its menu', async ({ page }) => {
+  await open(page);
+  await page.locator('#tl .t', { hasText: 'Lunch' }).locator('[data-act=menu]').click();
+  await page.locator('.sheet [data-m=nextweek]').click();
+  await expect(page.locator('#toast')).toContainText('Moved');
   await expect(page.locator('#tl .t', { hasText: 'Lunch' })).toHaveCount(0);
 });
 
@@ -65,6 +75,40 @@ test('adding a task asks for a title, then adds it', async ({ page }) => {
   await page.fill('#f-start', '17:00');
   await page.locator('#tf button[type=submit]').click();
   await expect(page.locator('#tl .t', { hasText: 'Test task' })).toBeVisible();
+});
+
+test('end time and length stay in step when adding a task', async ({ page }) => {
+  await open(page);
+  await page.locator('.card [data-act=add][data-date]').click();
+  await page.fill('#f-title', 'End time test');
+  await page.fill('#f-start', '10:00');
+  await expect(page.locator('#f-end')).toHaveValue('11:00');
+  await page.fill('#f-min', '90');
+  await expect(page.locator('#f-end')).toHaveValue('11:30');
+  await page.fill('#f-end', '13:00');
+  await expect(page.locator('#f-min')).toHaveValue('180');
+  await page.locator('#tf button[type=submit]').click();
+  await expect(page.locator('#tl .t', { hasText: 'End time test' }).locator('small').first()).toContainText('10:00–13:00');
+});
+
+test('an end time before the start is refused', async ({ page }) => {
+  await open(page);
+  await page.locator('.card [data-act=add][data-date]').click();
+  await page.fill('#f-title', 'Bad end');
+  await page.fill('#f-start', '14:00');
+  await page.fill('#f-end', '13:00');
+  await page.locator('#tf button[type=submit]').click();
+  await expect(page.locator('#f-err')).toContainText('End');
+});
+
+test('the goal list shows priorities and only milestones due soon', async ({ page }) => {
+  await open(page);
+  await page.locator('.card [data-act=add][data-date]').click();
+  const goal = page.locator('#f-goal');
+  await expect(goal.locator('optgroup')).toHaveCount(3);
+  await expect(goal.locator('option', { hasText: 'Thesis topic agreed' })).toHaveCount(1);
+  await expect(goal.locator('option', { hasText: 'Full thesis draft' })).toHaveCount(0);
+  await expect(goal.locator('option', { hasText: 'Portfolio site live' })).toHaveCount(0);
 });
 
 test('drag the bottom edge to make a task longer', async ({ page }) => {
@@ -95,13 +139,32 @@ test('overlapping tasks sit side by side, none hidden', async ({ page }) => {
   await expect(b).toHaveClass(/done/);
 });
 
-test('the journal saves and stays after leaving the day', async ({ page }) => {
-  await open(page);
+test('the journal tab saves today and stays after leaving it', async ({ page }) => {
+  await open(page, 'journal');
+  await expect(page.locator('nav.tabs button', { hasText: 'Journal' })).toHaveAttribute('aria-current', 'page');
   await page.fill('#journal', 'Good focus in the morning.');
   await page.locator('#journal').blur();
-  await page.locator('#tabs button', { hasText: 'Week' }).click();
-  await page.locator('#tabs button', { hasText: 'Today' }).click();
+  await page.locator('nav.tabs button', { hasText: 'Week' }).click();
+  await page.locator('nav.tabs button', { hasText: 'Journal' }).click();
   await expect(page.locator('#journal')).toHaveValue('Good focus in the morning.');
+});
+
+test('the journal tab lists earlier days, and a tap opens one to edit', async ({ page }) => {
+  await open(page, 'journal');
+  const entries = page.locator('.jentry');
+  await expect(entries).toHaveCount(3);
+  const first = entries.first(), text = await first.locator('p').innerText();
+  await first.locator('[data-act=jday]').click();
+  await expect(page.locator('#journal')).toHaveValue(text);
+  await page.fill('#journal', text + ' Edited.');
+  await page.locator('#journal').blur();
+  await page.locator('[data-act=jday][data-day=""]').click();
+  await expect(page.locator('.jentry').first().locator('p')).toContainText('Edited.');
+});
+
+test('today has no journal card now', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('#journal')).toHaveCount(0);
 });
 
 test('month shows open milestones before done ones', async ({ page }) => {

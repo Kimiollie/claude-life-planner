@@ -18,6 +18,7 @@ const yearOf = s => s.slice(0,4);
 const addMonths = (m, n) => { const d = parse(m+'-01'); d.setMonth(d.getMonth()+n); return ymd(d).slice(0,7); };
 const hm = min => `${Math.floor(min/60)}:${pad(Math.round(min%60))}`;
 const toMin = t => { if (!t) return null; const [h,m] = String(t).split(':').map(Number); return h*60+(m||0); };
+const clock = m => `${pad(Math.floor(m/60))}:${pad(m%60)}`;
 const today = () => ymd(new Date());
 const DOW = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -379,13 +380,22 @@ function leftHtml(d) {
     <span class="tx">${esc(t.title)}<small>${DOW[(parse(t.date).getDay()+6)%7]} ${parse(t.date).getDate()}</small></span>
     <button class="more" data-act="menu" data-id="${esc(t.id)}" aria-label="Move or change ${esc(t.title)}">⋯</button></li>`).join('')}</ul><p class="muted small">Drag onto a day, or tap ⋯ to move.</p>${list.length > 3 ? `<button class="add" data-act="leftall">${S.leftAll ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}</div>`;
 }
-// The day's journal: written by you here, or by the evening check-in (days/{date}.journal).
-function journalCard(d) {
-  const dd = dayDoc(d), v = dd.journal || '';
-  const earlier = [1,2,3,4,5,6].map(i => addDays(d, -i)).filter(x => dayDoc(x).journal).slice(0, 2);
-  return `<section class="card hide-focus"><h2>Journal <span>${d === today() ? 'today' : shortDate(d)}</span></h2>
+// Journal tab: one box for the chosen day (today unless you tap an earlier entry), then every entry, newest first, by month.
+// The evening, Sunday and monthly check-ins write here too (days/{date}.journal).
+const dayName = d => `${DOW[(parse(d).getDay()+6)%7]} ${shortDate(d)}`;
+function viewJournal() {
+  const t0 = today(), d = S.jday || t0, v = dayDoc(d).journal || '';
+  const all = [...S.days.entries()].filter(([x, doc]) => doc.journal && x !== d).sort((p, q) => p[0] < q[0] ? 1 : -1);
+  let month = '', list = '';
+  for (const [x, doc] of all) {
+    const m = parse(x).toLocaleDateString('en-GB', { month:'long', year:'numeric' });
+    if (m !== month) { list += `<h3>${m}</h3>`; month = m; }
+    list += `<article class="jentry"><button class="jdate" data-act="jday" data-day="${x}">${x === t0 ? 'Today' : dayName(x)}</button><p>${esc(doc.journal)}</p></article>`;
+  }
+  return `<div class="stack jcol"><section class="card"><h2>${d === t0 ? 'Today' : dayName(d)} <span>${d === t0 ? dayName(d) : 'editing an earlier day'}</span></h2>
     <label class="small muted" for="journal">A few lines about the day</label><textarea id="journal" data-journal="${d}" placeholder="What happened, how it felt, what to change">${esc(v)}</textarea>
-    ${earlier.map(x => `<div class="jprev"><b>${shortDate(x)}</b><p>${esc(dayDoc(x).journal)}</p></div>`).join('')}</section>`;
+    ${d !== t0 ? '<button class="btn" data-act="jday" data-day="">Back to today</button>' : ''}</section>
+    <section class="card"><h2>Earlier entries <span>${all.length}</span></h2>${list || '<p class="muted small">No entries yet. Your evening check-in writes here too.</p>'}</section></div>`;
 }
 const H_PX = 58;
 // Tasks whose times overlap share the width, side by side, so none is hidden under another.
@@ -448,7 +458,6 @@ function viewToday() {
       ${alertsHtml(d)}
       <section class="card"><h2>This week <span>${shortDate(S.week)}–${shortDate(addDays(S.week,6))}</span></h2>${bars(scorecard(monday(d)))}</section>
       <section class="card"><h2>${activeYear(d)} <span>year progress</span></h2>${bars(yearGoals(activeYear(d)).map(g => { const p = goalProgress(g); return [g.short || g.title, p.v, p.max, p.u]; }))}${yearGoals(activeYear(d)).length ? '' : '<p class="muted small">No year goals yet. Add them in the Year tab.</p>'}</section>
-      ${journalCard(d)}
     </div></div>`;
 }
 
@@ -906,11 +915,11 @@ function doRender() {
   rq = 0;
   const v = $('view'), a = document.activeElement, keep = a && a.id && v.contains(a) && /INPUT|TEXTAREA/.test(a.tagName) ? { id:a.id, val:a.value, s:a.selectionStart, e:a.selectionEnd } : null;
   const area = S.view.startsWith('area-') ? areaOf(S.view.slice(5)) : null;
-  const titles = { today: longDate(S.day), week:'Week', month:'Month', year:'Year', areas:'Areas', settings:'Settings' };
+  const titles = { today: longDate(S.day), week:'Week', month:'Month', year:'Year', journal:'Journal', areas:'Areas', settings:'Settings' };
   $('title').textContent = area ? area.name : titles[S.view] || '';
   $('daynav').hidden = !(S.view === 'today' || area);
   const own = activeAreas().filter(a => a.tab), more = activeAreas().length > Math.min(own.length, 4);
-  const tabs = [['today','Today'],['week','Week'],['month','Month'],['year','Year'], ...own.slice(0, 4).map(a => ['area-' + a.id, a.name]), ...(more ? [['areas','Areas']] : [])];
+  const tabs = [['today','Today'],['week','Week'],['month','Month'],['year','Year'],['journal','Journal'], ...own.slice(0, 4).map(a => ['area-' + a.id, a.name]), ...(more ? [['areas','Areas']] : [])];
   const navHtml = tabs.map(([v,n]) => `<button data-v="${esc(v)}">${esc(n)}</button>`).join('');
   if ($('tabs').innerHTML !== navHtml) $('tabs').innerHTML = navHtml;
   $('planTom').hidden = !(S.view === 'today' && S.day === today() && new Date().getHours() >= 17);
@@ -919,7 +928,7 @@ function doRender() {
   const up = dayDoc(today()).wake; $('up').textContent = up ? `Up at ${up}` : "I'm up"; $('up').classList.toggle('soft', !!up);
   $('up').hidden = !!up && new Date().getHours() >= 12;
   if (S.mode === 'loading') { v.innerHTML = '<p class="muted">Loading your plan…</p>'; return; }
-  v.innerHTML = area ? viewArea(area.id) : ({ today:viewToday, week:viewWeek, month:viewMonth, year:viewYear, areas:viewAreas, settings:viewSettings }[S.view] || viewToday)();
+  v.innerHTML = area ? viewArea(area.id) : ({ today:viewToday, week:viewWeek, month:viewMonth, year:viewYear, journal:viewJournal, areas:viewAreas, settings:viewSettings }[S.view] || viewToday)();
   drawCharts();
   if (keep) { const el = $(keep.id); if (el) { el.value = keep.val; el.focus(); try { el.setSelectionRange(keep.s, keep.e); } catch(e) {} } }
 }
@@ -936,13 +945,20 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('scrim'
 
 function editTask(id, defaults = {}) {
   const t = id ? { ...S.tasks.get(id) } : { title:'', minutes:60, kind:'work', ...defaults };
-  const goalOpts = goalsList().filter(g => !g.done).sort((a,b) => (a.level > b.level ? -1 : 1) || (a.due > b.due ? 1 : -1))
-    .map(g => `<option value="${esc(g.id)}" ${t.goalId===g.id?'selected':''}>${g.level==='year'?'Priority: ':''}${esc(g.title)}</option>`).join('');
-  sheet(`<h2>${id ? 'Edit task' : 'New task'}</h2><form id="tf" class="form">
+  // Goal list: each priority with only its milestones due in the next 6 weeks (or overdue). A goal the task already has always shows.
+  const horizon = addDays(today(), 42), open = goalsList().filter(g => !g.done || g.id === t.goalId);
+  const prios = open.filter(g => g.level === 'year').sort((a,b) => (a.order ?? 99) - (b.order ?? 99));
+  const soon = open.filter(g => g.level !== 'year' && ((g.due && g.due <= horizon) || g.id === t.goalId)).sort((a,b) => (a.due || '') > (b.due || '') ? 1 : -1);
+  const opt = (g, label) => `<option value="${esc(g.id)}" ${t.goalId===g.id?'selected':''}>${esc(label)}</option>`;
+  const loose = soon.filter(m => !prios.some(p => p.id === m.parentId));
+  const goalOpts = prios.map(p => `<optgroup label="${esc(p.short || p.title)}">${opt(p, 'Priority: ' + p.title)}${soon.filter(m => m.parentId === p.id).map(m => opt(m, m.title)).join('')}</optgroup>`).join('')
+    + (loose.length ? `<optgroup label="Other">${loose.map(m => opt(m, m.title)).join('')}</optgroup>` : '');
+  sheet(`<h2>${id ? 'Edit task' : 'New task'}</h2><form id="tf" class="form" novalidate>
     <label class="wide">Task<input id="f-title" value="${esc(t.title)}" placeholder="Thesis outline"></label>
     <label>Date<input type="date" id="f-date" value="${esc(t.date || '')}"></label>
-    <label>Start<input type="time" id="f-start" value="${t.start != null ? pad(Math.floor(t.start/60))+':'+pad(t.start%60) : ''}"></label>
-    <label>Minutes<input type="number" id="f-min" min="5" step="5" value="${esc(t.minutes || 60)}"></label>
+    <label>Start<input type="time" id="f-start" value="${t.start != null ? clock(t.start) : ''}"></label>
+    <label>End<input type="time" id="f-end" value="${t.start != null && t.start + (t.minutes || 60) < 1440 ? clock(t.start + (t.minutes || 60)) : ''}"></label>
+    <label>Length (min)<input type="number" id="f-min" min="5" step="5" value="${esc(t.minutes || 60)}"></label>
     <label>Place<input id="f-place" list="places" value="${esc(t.place || '')}"><datalist id="places">${S.settings.places.map(p => `<option value="${esc(p)}">`).join('')}</datalist></label>
     <label>Type<select id="f-kind">${kindsList().map(k => `<option value="${esc(k.id)}" ${t.kind===k.id?'selected':''}>${esc(k.label)}</option>`).join('')}</select></label>
     <label>How many applications<input type="number" id="f-n" min="0" value="${esc(t.n || '')}"></label>
@@ -953,11 +969,19 @@ function editTask(id, defaults = {}) {
     s.querySelector('[data-close]').onclick = closeSheet;
     const del = s.querySelector('#f-del'); if (del) del.onclick = () => { closeSheet(); put('tasks', id, null, { label:'Task deleted' }); };
     $('f-title').oninput = () => $('f-err').hidden = true;
+    // Start, End and Length stay in step: change one and the others follow.
+    const st = $('f-start'), en = $('f-end'), mi = $('f-min'), len = () => Math.max(5, Number(mi.value) || 60);
+    const setEnd = () => { const a = toMin(st.value); en.value = a != null && a + len() < 1440 ? clock(a + len()) : ''; };
+    st.oninput = setEnd;
+    mi.oninput = () => { if (toMin(st.value) != null) setEnd(); else if (toMin(en.value) != null) st.value = clock(Math.max(0, toMin(en.value) - len())); };
+    en.oninput = () => { $('f-err').hidden = true; const a = toMin(st.value), b = toMin(en.value); if (b == null) return; if (a == null) st.value = clock(Math.max(0, b - len())); else if (b > a) mi.value = b - a; };
     $('tf').onsubmit = e => {
       e.preventDefault();
       const title = $('f-title').value.trim(); if (!title) { $('f-err').textContent = 'Write a name for the task first.'; $('f-err').hidden = false; return; }
-      const date = $('f-date').value || null, start = date ? toMin($('f-start').value) : null;
-      const data = { ...t, title, date, start, minutes: Math.max(5, Number($('f-min').value) || 60), place: $('f-place').value.trim(), kind: $('f-kind').value, n: Number($('f-n').value) || 0, goalId: $('f-goal').value || null, must: $('f-must').checked, byUser: true };
+      const a = toMin(st.value), b = toMin(en.value);
+      if (a != null && b != null && b <= a) { $('f-err').textContent = 'End must be after Start.'; $('f-err').hidden = false; return; }
+      const date = $('f-date').value || null, start = date ? a : null;
+      const data = { ...t, title, date, start, minutes: a != null && b != null ? b - a : len(), place: $('f-place').value.trim(), kind: $('f-kind').value, n: Number($('f-n').value) || 0, goalId: $('f-goal').value || null, must: $('f-must').checked, byUser: true };
       if (date) { data.scope = null; data.period = null; }
       else if (!data.scope) { data.scope = 'week'; data.period = S.week; }
       if (!data.created) data.created = new Date().toISOString();
@@ -968,15 +992,24 @@ function editTask(id, defaults = {}) {
 }
 function taskMenu(id) {
   const t = S.tasks.get(id); if (!t) return;
-  const base = t.date || S.day, w = monday(base), wd = weekDates(w);
-  const opts = [['today','Today'],['tomorrow','Tomorrow'], ...wd.map((d,i) => ['d:'+d, `${DOW[i]} ${parse(d).getDate()}`]), ['sep'], ['week','This week (no day)'], ['nextweek','Next week'], ['month','This month'], ['nextmonth','Next month'], ['year','This year'], ['sep'], ['must', t.must ? 'Remove "must happen"' : 'Mark as must happen'], ['edit','Edit'], ['delete','Delete']];
-  sheet(`<h2>${esc(t.title)}</h2><div class="menu">${opts.map(([k,n]) => k === 'sep' ? '<div class="sep"></div>' : `<button data-m="${k}">${esc(n)}</button>`).join('')}</div>`, s => {
+  const base = t.date || S.day, t0 = today();
+  // One row of the next 7 days (from today, or from the task's week if that is later), then one row of lists.
+  const from = monday(base) > t0 ? monday(base) : t0, days = [0,1,2,3,4,5,6].map(i => addDays(from, i));
+  const dayLabel = d => d === t0 ? 'Today' : `${DOW[(parse(d).getDay()+6)%7]} ${parse(d).getDate()}`;
+  const lists = [['week','This week'], ['nextweek','Next week'], ['month','This month'], ['nextmonth','Next month'], ['year','This year']];
+  const inList = k => ({ week: t.scope==='week' && t.period===monday(base), nextweek: t.scope==='week' && t.period===addDays(monday(base),7), month: t.scope==='month' && t.period===monthOf(base), nextmonth: t.scope==='month' && t.period===addMonths(monthOf(base),1), year: t.scope==='year' })[k] && !t.date;
+  sheet(`<h2>${esc(t.title)}</h2>
+    <p class="small muted mlabel">Move to a day</p>
+    <div class="chips days">${days.map(d => `<button data-m="d:${d}" aria-pressed="${t.date===d}">${dayLabel(d)}</button>`).join('')}</div>
+    <p class="small muted mlabel">Move to a list (no day)</p>
+    <div class="chips">${lists.map(([k,n]) => `<button data-m="${k}" aria-pressed="${!!inList(k)}">${n}</button>`).join('')}</div>
+    <div class="row mrow"><button class="btn" data-m="must">${t.must ? 'Not a must' : 'Must happen'}</button><button class="btn" data-m="edit">Edit</button><button class="btn danger" data-m="delete">Delete</button></div>`, s => {
     s.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
       const k = b.dataset.m; closeSheet();
-      const late = t.date && t.date < today() && !t.done;
+      const late = t.date && t.date < t0 && !t.done;
       const placeAt = d => ({ date:d, start: late ? null : (t.start ?? null), scope:null, period:null, byUser:true });
       const toPool = (scope, period) => ({ date:null, start:null, scope, period, byUser:true });
-      const map = { today: () => placeAt(today()), tomorrow: () => placeAt(addDays(today(),1)), week: () => toPool('week', monday(base)), nextweek: () => toPool('week', addDays(monday(base),7)),
+      const map = { week: () => toPool('week', monday(base)), nextweek: () => toPool('week', addDays(monday(base),7)),
         month: () => toPool('month', monthOf(base)), nextmonth: () => toPool('month', addMonths(monthOf(base),1)), year: () => toPool('year', yearOf(base)) };
       if (k === 'edit') return editTask(id);
       if (k === 'delete') return put('tasks', id, null, { label:'Task deleted' });
@@ -1050,6 +1083,7 @@ document.addEventListener('click', e => {
   if (a === 'leftall') { S.leftAll = !S.leftAll; return render(); }
   if (a === 'skipwelcome') { S.skipWelcome = true; return render(); }
   if (a === 'advanced') { S.adv = !S.adv; window.scrollTo(0, 0); return render(); }
+  if (a === 'jday') { S.jday = b.dataset.day || null; render(); return window.scrollTo(0, 0); }
   if (a === 'menu') return taskMenu(id);
   if (a === 'carry') return patch('tasks', id, { date: b.dataset.to, start: null, scope:null, period:null, byUser:true }, { label: `Moved to ${b.dataset.to === today() ? 'today' : 'tomorrow'}. Drag it onto a time.` });
   if (a === 'add') return editTask(null, b.dataset.date ? { date:b.dataset.date, start:null } : { scope:b.dataset.scope, period:b.dataset.period });
@@ -1194,7 +1228,7 @@ document.addEventListener('pointercancel', e => endDrag(e, true));
 document.addEventListener('contextmenu', e => { if (D) e.preventDefault(); });
 
 /* ---------- routing ---------- */
-const VIEWS = ['today','week','month','year','areas','settings'];
+const VIEWS = ['today','week','month','year','journal','areas','settings'];
 function route() { const h = location.hash.slice(1); S.view = VIEWS.includes(h) || h.startsWith('area-') ? h : 'today'; if (S.view === 'week' && !S.weekSet) S.week = monday(S.day); render(); window.scrollTo(0, 0); }
 addEventListener('hashchange', route);
 setInterval(() => { if (S.view === 'today' && S.day === today()) render(); }, 60000);

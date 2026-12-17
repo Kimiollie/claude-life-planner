@@ -34,6 +34,7 @@ You don't fill in a template. You talk to Claude for about ten minutes, and it b
 |---|---|
 | 🗓️ **Today, Week, Month, Year** | One timeline for today, seven columns for the week, milestones for the month, and priorities with progress bars for the year. |
 | ✋ **Drag, drop, swap, undo** | Move tasks between times, days and lists. Drop one task on another to swap them. Every move can be undone. Works with touch too. |
+| 📓 **Journal** | A few lines a day in the Journal tab, with every earlier entry below, newest first. The evening check-in can write it for you. |
 | ⭐ **One task that must happen** | Each day has one task that matters most, always at the top. |
 | 📊 **Trackers that fit you** | Pick your own areas: job search, studies, fitness, money, sleep, anything. Count habits, hours, tasks, daily numbers, or rows in your own Google Sheet. |
 | 🚦 **Gentle warnings** | Too many hours today? Work on both weekend days? You set the limits and the words. |
