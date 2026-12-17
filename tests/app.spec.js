@@ -67,6 +67,30 @@ test('adding a task asks for a title, then adds it', async ({ page }) => {
   await expect(page.locator('#tl .t', { hasText: 'Test task' })).toBeVisible();
 });
 
+test('end time and length stay in step when adding a task', async ({ page }) => {
+  await open(page);
+  await page.locator('.card [data-act=add][data-date]').click();
+  await page.fill('#f-title', 'End time test');
+  await page.fill('#f-start', '10:00');
+  await expect(page.locator('#f-end')).toHaveValue('11:00');
+  await page.fill('#f-min', '90');
+  await expect(page.locator('#f-end')).toHaveValue('11:30');
+  await page.fill('#f-end', '13:00');
+  await expect(page.locator('#f-min')).toHaveValue('180');
+  await page.locator('#tf button[type=submit]').click();
+  await expect(page.locator('#tl .t', { hasText: 'End time test' }).locator('small').first()).toContainText('10:00–13:00');
+});
+
+test('an end time before the start is refused', async ({ page }) => {
+  await open(page);
+  await page.locator('.card [data-act=add][data-date]').click();
+  await page.fill('#f-title', 'Bad end');
+  await page.fill('#f-start', '14:00');
+  await page.fill('#f-end', '13:00');
+  await page.locator('#tf button[type=submit]').click();
+  await expect(page.locator('#f-err')).toContainText('End');
+});
+
 test('drag the bottom edge to make a task longer', async ({ page }) => {
   await open(page);
   const t = page.locator('#tl .t', { hasText: 'Online course' });

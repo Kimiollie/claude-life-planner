@@ -18,6 +18,7 @@ const yearOf = s => s.slice(0,4);
 const addMonths = (m, n) => { const d = parse(m+'-01'); d.setMonth(d.getMonth()+n); return ymd(d).slice(0,7); };
 const hm = min => `${Math.floor(min/60)}:${pad(Math.round(min%60))}`;
 const toMin = t => { if (!t) return null; const [h,m] = String(t).split(':').map(Number); return h*60+(m||0); };
+const clock = m => `${pad(Math.floor(m/60))}:${pad(m%60)}`;
 const today = () => ymd(new Date());
 const DOW = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -938,11 +939,12 @@ function editTask(id, defaults = {}) {
   const t = id ? { ...S.tasks.get(id) } : { title:'', minutes:60, kind:'work', ...defaults };
   const goalOpts = goalsList().filter(g => !g.done).sort((a,b) => (a.level > b.level ? -1 : 1) || (a.due > b.due ? 1 : -1))
     .map(g => `<option value="${esc(g.id)}" ${t.goalId===g.id?'selected':''}>${g.level==='year'?'Priority: ':''}${esc(g.title)}</option>`).join('');
-  sheet(`<h2>${id ? 'Edit task' : 'New task'}</h2><form id="tf" class="form">
+  sheet(`<h2>${id ? 'Edit task' : 'New task'}</h2><form id="tf" class="form" novalidate>
     <label class="wide">Task<input id="f-title" value="${esc(t.title)}" placeholder="Thesis outline"></label>
     <label>Date<input type="date" id="f-date" value="${esc(t.date || '')}"></label>
-    <label>Start<input type="time" id="f-start" value="${t.start != null ? pad(Math.floor(t.start/60))+':'+pad(t.start%60) : ''}"></label>
-    <label>Minutes<input type="number" id="f-min" min="5" step="5" value="${esc(t.minutes || 60)}"></label>
+    <label>Start<input type="time" id="f-start" value="${t.start != null ? clock(t.start) : ''}"></label>
+    <label>End<input type="time" id="f-end" value="${t.start != null && t.start + (t.minutes || 60) < 1440 ? clock(t.start + (t.minutes || 60)) : ''}"></label>
+    <label>Length (min)<input type="number" id="f-min" min="5" step="5" value="${esc(t.minutes || 60)}"></label>
     <label>Place<input id="f-place" list="places" value="${esc(t.place || '')}"><datalist id="places">${S.settings.places.map(p => `<option value="${esc(p)}">`).join('')}</datalist></label>
     <label>Type<select id="f-kind">${kindsList().map(k => `<option value="${esc(k.id)}" ${t.kind===k.id?'selected':''}>${esc(k.label)}</option>`).join('')}</select></label>
     <label>How many applications<input type="number" id="f-n" min="0" value="${esc(t.n || '')}"></label>
@@ -953,11 +955,19 @@ function editTask(id, defaults = {}) {
     s.querySelector('[data-close]').onclick = closeSheet;
     const del = s.querySelector('#f-del'); if (del) del.onclick = () => { closeSheet(); put('tasks', id, null, { label:'Task deleted' }); };
     $('f-title').oninput = () => $('f-err').hidden = true;
+    // Start, End and Length stay in step: change one and the others follow.
+    const st = $('f-start'), en = $('f-end'), mi = $('f-min'), len = () => Math.max(5, Number(mi.value) || 60);
+    const setEnd = () => { const a = toMin(st.value); en.value = a != null && a + len() < 1440 ? clock(a + len()) : ''; };
+    st.oninput = setEnd;
+    mi.oninput = () => { if (toMin(st.value) != null) setEnd(); else if (toMin(en.value) != null) st.value = clock(Math.max(0, toMin(en.value) - len())); };
+    en.oninput = () => { $('f-err').hidden = true; const a = toMin(st.value), b = toMin(en.value); if (b == null) return; if (a == null) st.value = clock(Math.max(0, b - len())); else if (b > a) mi.value = b - a; };
     $('tf').onsubmit = e => {
       e.preventDefault();
       const title = $('f-title').value.trim(); if (!title) { $('f-err').textContent = 'Write a name for the task first.'; $('f-err').hidden = false; return; }
-      const date = $('f-date').value || null, start = date ? toMin($('f-start').value) : null;
-      const data = { ...t, title, date, start, minutes: Math.max(5, Number($('f-min').value) || 60), place: $('f-place').value.trim(), kind: $('f-kind').value, n: Number($('f-n').value) || 0, goalId: $('f-goal').value || null, must: $('f-must').checked, byUser: true };
+      const a = toMin(st.value), b = toMin(en.value);
+      if (a != null && b != null && b <= a) { $('f-err').textContent = 'End must be after Start.'; $('f-err').hidden = false; return; }
+      const date = $('f-date').value || null, start = date ? a : null;
+      const data = { ...t, title, date, start, minutes: a != null && b != null ? b - a : len(), place: $('f-place').value.trim(), kind: $('f-kind').value, n: Number($('f-n').value) || 0, goalId: $('f-goal').value || null, must: $('f-must').checked, byUser: true };
       if (date) { data.scope = null; data.period = null; }
       else if (!data.scope) { data.scope = 'week'; data.period = S.week; }
       if (!data.created) data.created = new Date().toISOString();
