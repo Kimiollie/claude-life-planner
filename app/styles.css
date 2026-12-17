@@ -186,3 +186,10 @@ body.focus .tl .t:not(.must):not(.next){opacity:.15}
 .dots button{width:34px;min-height:34px;border-radius:50%;border:2px solid var(--line);font-size:12px;color:var(--muted)}
 .dots button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .form select{width:100%}
+.ailog{max-height:45vh;overflow:auto;display:grid;gap:8px;padding:4px 0}
+.msg{padding:10px 12px;border-radius:14px;font-size:15px;max-width:90%;white-space:pre-wrap}
+.msg.claude{background:var(--accent-soft);color:var(--ink);justify-self:start}
+.msg.me{background:var(--ink);color:var(--bg);justify-self:end}
+.grid-areas{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+.areacard{text-align:left;display:block;min-height:96px}
+.sheet h3{font:500 14px var(--font-body);color:var(--muted);margin:10px 0 4px}

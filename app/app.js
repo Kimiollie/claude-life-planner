@@ -578,7 +578,7 @@ function viewSettings() {
       <label class="wide">Message<input data-warn="${esc(w.id)}" data-f="message" value="${esc(w.message || '')}" placeholder="What should you do then?"></label></div></div>`; };
   const kinds = kindsList().map((k,i) => `<div class="row"><input data-kind="${i}" data-f="label" value="${esc(k.label)}" aria-label="Task type name" style="flex:1"><label class="toggle small"><input type="checkbox" data-kind="${i}" data-f="work" ${k.work ? 'checked' : ''}>Counts as work</label><label class="toggle small"><input type="checkbox" data-kind="${i}" data-f="carry" ${(k.carry ?? k.work) ? 'checked' : ''}>Show in "Not done yet"</label></div>`).join('');
   return `<div class="grid2"><div class="stack">
-    <section class="card"><h2>Areas <span>what you track</span></h2>${areas || '<p class="muted small">No areas yet.</p>'}
+    <section class="card"><h2>Areas <span>what you track</span></h2>${(st.areas || []).filter(a => a.tab && !a.archived).length > 4 ? '<p class="info small">More than 4 areas have their own tab. The first 4 show as tabs; the rest are in the Areas tab.</p>' : ''}${areas || '<p class="muted small">No areas yet.</p>'}
       ${loose.length ? `<h3>Not in an area</h3>${loose.map(trRow).join('')}` : ''}
       <div class="row" style="margin-top:10px"><button class="btn" data-act="areaadd">+ Add area</button><button class="btn primary" data-act="areaclaude" ${ai ? '' : 'hidden'}>Set up an area with Claude</button></div></section>
     <section class="card"><h2>Warnings</h2>${(st.warnings || []).map(warnRow).join('') || '<p class="muted small">No warnings.</p>'}
@@ -677,6 +677,122 @@ function confirmDialog(text, yes, onYes) {
   });
 }
 
+/* ---------- set up or adjust an area with Claude (capability "sample") ---------- */
+const TRACKER_SCHEMA = `Tracker JSON fields: name (short), type, and by type:
+- "number": a daily number. Fields: unit, goal (optional), chart (true). Example: sleep hours, weight, money spent.
+- "note": a short daily note. Example: food, mood, gratitude.
+- "habit": a yes/no habit ticked each day. Fields: target (days a week).
+- "taskcount": counts done tasks. Fields: kinds (from the task types listed below), place (text the task place contains, optional), words (comma list the title contains, optional), count ("days" | "tasks" | "n"), target, dir ("min" = at least, "max" = at most).
+- "hours": hours of done tasks. Fields: kinds, words (optional), logs (true to also count time logged by hand), unit "h", target, dir.
+- "sheet": counts rows of a Google Sheet the person already keeps. Fields: dateCol, filters (optional). Leave sheetId and tab empty; the person adds them.
+- "progress": progress toward a total. Fields: value, total, unit.
+Weekly trackers can have score: true to show on the weekly scorecard (at most 2 per area).`;
+function aiIntro(areaId) {
+  const a = areaId ? areaOf(areaId) : null;
+  const current = a ? { area: { name: a.name }, trackers: activeTrackers().filter(t => t.areaId === a.id).map(({ id, areaId, key, ...t }) => t), warnings: (S.settings.warnings || []).filter(w => w.type === 'over' && trackerById(w.trackerId) && trackerById(w.trackerId).areaId === a.id).map(w => ({ tracker: trackerById(w.trackerId).name, limit: w.limit, message: w.message })) } : null;
+  return `You help a person set up ONE area of life in their personal planner app. ${a ? `They want to adjust the area "${a.name}". Its current setup: ${JSON.stringify(current)}` : 'This is a new area.'}
+How to talk: plain, simple English, short sentences (English may be their second language). Ask ONE question at a time, at most two sentences, and offer 2–3 example answers in brackets when it helps. Ask 3 to 5 questions in total: what they want to change in this area, what is realistic each week, what to count, and what should warn them. Never ask for passwords, card or bank numbers, or ID numbers. Health: no calorie counting, weight only judged by the weekly average, and suggest slowing down if a goal sounds extreme. Money: amounts are optional; yes/no habits work too.
+When you know enough, or when they ask you to suggest, reply with ONLY one line: PROPOSAL: followed by JSON {"area":{"name":"..."},"trackers":[...],"warnings":[{"tracker":"<tracker name>","limit":number,"message":"what to do then"}],"milestones":[{"title":"...","due":"YYYY-MM-DD"}]}. Keep it small: 1 to 4 trackers, at most 2 warnings, at most 3 milestones. ${a ? 'The trackers list is the full new set for this area: keep the names of trackers they want to keep.' : ''}
+${TRACKER_SCHEMA}
+Task types they use: ${kindsList().map(k => `${k.id} (${k.label})`).join(', ')}. Today is ${today()}.`;
+}
+const AI_KEYS = { number:['unit','goal','chart','target','dir'], note:[], habit:['target','dir','score'], taskcount:['kinds','place','words','count','target','dir','score','planned'], hours:['kinds','place','words','logs','planned','unit','target','dir','score'], sheet:['dateCol','filters','target','dir','score'], progress:['value','total','unit'] };
+function cleanProposal(p) {
+  const okType = t => TRACKER_TYPES.some(x => x[0] === t);
+  const num = v => (typeof v === 'number' && isFinite(v)) ? v : (v === '' || v == null || isNaN(Number(v)) ? undefined : Number(v));
+  const str = v => typeof v === 'string' ? v.slice(0, 120) : undefined;
+  const area = { name: str(p && p.area && p.area.name) || 'New area' };
+  const trackers = (Array.isArray(p && p.trackers) ? p.trackers : []).filter(t => t && okType(t.type) && str(t.name)).slice(0, 6).map(t => {
+    const o = { name: str(t.name), type: t.type };
+    for (const k of AI_KEYS[t.type]) {
+      if (t[k] === undefined) continue;
+      if (['target','goal','value','total'].includes(k)) o[k] = num(t[k]);
+      else if (['chart','score','logs','planned'].includes(k)) o[k] = !!t[k];
+      else if (k === 'kinds') o.kinds = (Array.isArray(t.kinds) ? t.kinds : []).filter(x => kindOf(x)).slice(0, 6);
+      else if (k === 'dir') o.dir = t.dir === 'max' ? 'max' : 'min';
+      else if (k === 'count') o.count = ['days','tasks','n'].includes(t.count) ? t.count : 'tasks';
+      else o[k] = str(t[k]);
+    }
+    if (t.type === 'number' && o.chart === undefined) o.chart = true;
+    return o;
+  });
+  const warnings = (Array.isArray(p && p.warnings) ? p.warnings : []).filter(w => w && trackers.some(t => t.name === w.tracker)).slice(0, 3).map(w => ({ tracker: str(w.tracker), limit: num(w.limit) ?? 1, message: str(w.message) || 'Your limit is {limit}.' }));
+  const milestones = (Array.isArray(p && p.milestones) ? p.milestones : []).filter(m => m && str(m.title) && /^\d{4}-\d{2}-\d{2}$/.test(m.due || '')).slice(0, 3).map(m => ({ title: str(m.title), due: m.due }));
+  return { area, trackers, warnings, milestones };
+}
+function proposalHtml(p) {
+  const typeName = t => (TRACKER_TYPES.find(x => x[0] === t) || ['', t])[1];
+  return `<div class="area"><strong>${esc(p.area.name)}</strong>
+    <h3>Trackers</h3>${p.trackers.map(t => `<div class="small">• ${esc(t.name)} <span class="muted">· ${esc(typeName(t.type))}${t.target != null ? ` · ${t.dir === 'max' ? 'at most' : 'at least'} ${esc(t.target)}${t.unit ? ' ' + esc(t.unit) : ''} a week` : ''}${t.score ? ' · on scorecard' : ''}</span></div>`).join('') || '<p class="muted small">None</p>'}
+    ${p.warnings.length ? `<h3>Warnings</h3>${p.warnings.map(w => `<div class="small">• ${esc(w.tracker)} over ${esc(w.limit)}: ${esc(w.message)}</div>`).join('')}` : ''}
+    ${p.milestones.length ? `<h3>Milestones</h3>${p.milestones.map(m => `<div class="small">• ${esc(m.title)} <span class="muted">· ${shortDate(m.due)}</span></div>`).join('')}` : ''}</div>`;
+}
+function applyProposal(areaId, p) {
+  const st = S.settings, id = areaId || 'a-' + uid();
+  const old = (st.trackers || []).filter(t => t.areaId === id);
+  const others = (st.trackers || []).filter(t => t.areaId !== id);
+  const fresh = p.trackers.map(t => {
+    const same = old.find(o => o.name.toLowerCase() === t.name.toLowerCase() && o.type === t.type);
+    const o = { ...(same || {}), ...t, id: same ? same.id : 't-' + uid(), areaId: id };
+    if ((o.type === 'number' || o.type === 'note') && !o.key) o.key = 't_' + uid();
+    if (o.type === 'sheet' && !o.sheetId) { o.sheetId = ''; o.tab = ''; }
+    return o;
+  });
+  const keptIds = new Set(fresh.map(t => t.id));
+  const oldIds = new Set(old.map(o => o.id));
+  const warns = (st.warnings || []).filter(w => !(w.type === 'over' && oldIds.has(w.trackerId)))
+    .concat(p.warnings.map(w => ({ id:'w-' + uid(), type:'over', on:true, trackerId: (fresh.find(t => t.name === w.tracker) || {}).id, limit: w.limit, message: w.message })));
+  const areas = areaId ? st.areas.map(a => a.id === id ? { ...a, name: p.area.name || a.name } : a)
+    : [...(st.areas || []), { id, name: p.area.name, tab: activeAreas().filter(a => a.tab).length < 4, order: (st.areas || []).length + 1 }];
+  saveSettings({ areas, trackers: [...others, ...fresh], warnings: warns }).then(watchSheets, () => {});
+  for (const m of p.milestones) put('goals', 'g' + uid(), { level:'month', title:m.title, due:m.due, parentId:null, done:false }, { undo:false });
+  toast(areaId ? `${p.area.name} updated` : `${p.area.name} added`);
+}
+function aiDialog(areaId) {
+  if (!ai) return toast('Claude is not available in this view.');
+  const msgs = [{ role:'user', content: aiIntro(areaId) + '\n\nStart with a one-line hello, then your first question.' }];
+  let proposal = null, busy = false, ctrl = null;
+  const a = areaId ? areaOf(areaId) : null;
+  sheet(`<h2>${a ? 'Adjust ' + esc(a.name) + ' with Claude' : 'Set up an area with Claude'}</h2>
+    <div id="aiLog" class="ailog" aria-live="polite"></div>
+    <div id="aiProp"></div>
+    <form id="aiForm" class="row" style="margin-top:10px"><input id="aiIn" style="flex:1" placeholder="Your answer" autocomplete="off"><button class="btn primary" type="submit">Send</button></form>
+    <div class="row" style="margin-top:8px"><button class="btn" type="button" id="aiSuggest">Just suggest something</button><button class="btn" type="button" data-close>Close</button></div>
+    <p class="muted small">Your answers go only to Claude. The app saves only what you accept.</p>`, s => {
+    const log = $('aiLog');
+    const bubble = (who, text) => { const d = document.createElement('div'); d.className = 'msg ' + who; d.textContent = text; log.appendChild(d); log.scrollTop = log.scrollHeight; return d; };
+    s.querySelector('[data-close]').onclick = () => { if (ctrl) ctrl.abort(); closeSheet(); };
+    async function ask() {
+      if (busy) return; busy = true; $('aiProp').innerHTML = '';
+      const out = bubble('claude', '…');
+      ctrl = new AbortController();
+      try {
+        const r = await ai(msgs, { signal: ctrl.signal, cache:false, onText: ({ text }) => { out.textContent = text.includes('PROPOSAL:') ? 'Here is my suggestion:' : text; } });
+        const text = r.text || '';
+        msgs.push({ role:'assistant', content:text });
+        const i = text.indexOf('PROPOSAL:');
+        if (i >= 0) {
+          out.textContent = 'Here is my suggestion:';
+          try { proposal = cleanProposal(JSON.parse(text.slice(i + 9).trim().replace(/^```(json)?|```$/g, ''))); } catch (e) { proposal = null; out.textContent = 'I could not read my own suggestion. Tap "Just suggest something" to try again.'; }
+          if (proposal) $('aiProp').innerHTML = proposalHtml(proposal) + `<div class="row"><button class="btn primary" id="aiAccept">Accept</button></div><p class="muted small">Or type what to change and send it.</p>`;
+          const acc = $('aiAccept'); if (acc) acc.onclick = () => { closeSheet(); applyProposal(areaId, proposal); };
+        } else out.textContent = text;
+      } catch (e) {
+        out.textContent = e && e.code === 'rate_limited' ? 'Claude is busy. Wait a minute and try again.' : e && e.code === 'not_granted' ? 'Claude is not allowed in this view.' : 'Something went wrong. Try again.';
+        msgs.pop();
+      }
+      busy = false; ctrl = null;
+    }
+    $('aiForm').onsubmit = e => { e.preventDefault(); const v = $('aiIn').value.trim(); if (!v || busy) return; bubble('me', v); msgs.push({ role:'user', content:v }); $('aiIn').value = ''; ask(); };
+    $('aiSuggest').onclick = () => { if (busy) return; const v = 'Please suggest a setup now.'; bubble('me', v); msgs.push({ role:'user', content:v }); ask(); };
+    ask();
+  });
+}
+function viewAreas() {
+  return `<div class="grid-areas">${activeAreas().map(a => { const ts = activeTrackers().filter(t => t.areaId === a.id);
+    return `<button class="card areacard" data-v="area-${esc(a.id)}"><h2>${esc(a.name)}</h2><span class="muted small">${ts.length} tracker${ts.length === 1 ? '' : 's'}${ts.length ? ': ' + esc(ts.slice(0,3).map(t => t.name).join(', ')) : ''}</span></button>`; }).join('')}</div>`;
+}
+
 /* ---------- render ---------- */
 let rq = 0;
 function render() { if (!rq) rq = requestAnimationFrame(doRender); }
@@ -684,10 +800,11 @@ function doRender() {
   rq = 0;
   const v = $('view'), a = document.activeElement, keep = a && a.id && v.contains(a) && /INPUT|TEXTAREA/.test(a.tagName) ? { id:a.id, val:a.value, s:a.selectionStart, e:a.selectionEnd } : null;
   const area = S.view.startsWith('area-') ? areaOf(S.view.slice(5)) : null;
-  const titles = { today: longDate(S.day), week:'Week', month:'Month', year:'Year', settings:'Settings' };
+  const titles = { today: longDate(S.day), week:'Week', month:'Month', year:'Year', areas:'Areas', settings:'Settings' };
   $('title').textContent = area ? area.name : titles[S.view] || '';
   $('daynav').hidden = !(S.view === 'today' || area);
-  const tabs = [['today','Today'],['week','Week'],['month','Month'],['year','Year'], ...activeAreas().filter(a => a.tab).map(a => ['area-' + a.id, a.name])];
+  const own = activeAreas().filter(a => a.tab), more = activeAreas().length > Math.min(own.length, 4);
+  const tabs = [['today','Today'],['week','Week'],['month','Month'],['year','Year'], ...own.slice(0, 4).map(a => ['area-' + a.id, a.name]), ...(more ? [['areas','Areas']] : [])];
   const navHtml = tabs.map(([v,n]) => `<button data-v="${esc(v)}">${esc(n)}</button>`).join('');
   if ($('tabs').innerHTML !== navHtml) $('tabs').innerHTML = navHtml;
   $('planTom').hidden = !(S.view === 'today' && S.day === today() && new Date().getHours() >= 17);
@@ -695,7 +812,7 @@ function doRender() {
   document.querySelectorAll('nav.tabs button').forEach(b => b.dataset.v === S.view ? b.setAttribute('aria-current','page') : b.removeAttribute('aria-current'));
   const up = dayDoc(today()).wake; $('up').textContent = up ? `Up at ${up}` : "I'm up"; $('up').classList.toggle('soft', !!up);
   if (S.mode === 'loading') { v.innerHTML = '<p class="muted">Loading your plan…</p>'; return; }
-  v.innerHTML = area ? viewArea(area.id) : ({ today:viewToday, week:viewWeek, month:viewMonth, year:viewYear, settings:viewSettings }[S.view] || viewToday)();
+  v.innerHTML = area ? viewArea(area.id) : ({ today:viewToday, week:viewWeek, month:viewMonth, year:viewYear, areas:viewAreas, settings:viewSettings }[S.view] || viewToday)();
   drawCharts();
   if (keep) { const el = $(keep.id); if (el) { el.value = keep.val; el.focus(); try { el.setSelectionRange(keep.s, keep.e); } catch(e) {} } }
 }
@@ -845,6 +962,7 @@ document.addEventListener('click', e => {
   if (a === 'approvesheet') return approveSheet(b.dataset.key);
   if (a === 'habit') { const d = b.dataset.date, h = { ...(dayDoc(d).habits || {}) }; h[id] = !h[id]; return patchDay(d, { habits: h }); }
   if (a === 'areaadd') return addAreaDialog();
+  if (a === 'areaclaude') return aiDialog(id || null);
   if (a === 'areaarchive') { const ar = areaOf(id); return updItem('areas', id, { archived: !ar.archived }).then(watchSheets, () => {}); }
   if (a === 'areadel') { const ar = areaOf(id); return confirmDialog(`Delete "${ar.name}" and its trackers?`, 'Delete', () => saveSettings({ areas: S.settings.areas.filter(x => x.id !== id), trackers: (S.settings.trackers || []).filter(t => t.areaId !== id) }).then(watchSheets, () => {})); }
   if (a === 'trkadd') return editTracker(b.dataset.area);
@@ -965,7 +1083,7 @@ document.addEventListener('pointercancel', e => endDrag(e, true));
 document.addEventListener('contextmenu', e => { if (D) e.preventDefault(); });
 
 /* ---------- routing ---------- */
-const VIEWS = ['today','week','month','year','settings'];
+const VIEWS = ['today','week','month','year','areas','settings'];
 function route() { const h = location.hash.slice(1); S.view = VIEWS.includes(h) || h.startsWith('area-') ? h : 'today'; if (S.view === 'week' && !S.weekSet) S.week = monday(S.day); render(); window.scrollTo(0, 0); }
 addEventListener('hashchange', route);
 setInterval(() => { if (S.view === 'today' && S.day === today()) render(); }, 60000);
@@ -996,11 +1114,11 @@ async function boot() {
   if (!window.claude || !window.claude.use) {
     // Local preview outside Claude: load the fake demo person.
     try { await import('./demo-data.js'); } catch (e) {}
-    if (window.LP_DEMO) { db = window.LP_DEMO.db(); status('Demo mode: sample data, nothing is saved.'); subscribe(); }
+    if (window.LP_DEMO) { db = window.LP_DEMO.db(); ai = window.LP_DEMO.ai || null; status('Demo mode: sample data, nothing is saved.'); subscribe(); }
     else { S.mode = 'live'; status('Open this page in Claude to use your data.'); render(); }
     return;
   }
-  [db, mcp, downloads] = await Promise.all(['db','mcp','downloads'].map(n => window.claude.use(n).catch(() => null)));
+  [db, mcp, downloads, ai] = await Promise.all(['db','mcp','downloads','sample'].map(n => window.claude.use(n).catch(() => null)));
   if (!db) { S.mode = 'live'; status('Your data is not available in this view. Open the artifact in Claude while signed in.'); render(); return; }
   subscribe();
 }

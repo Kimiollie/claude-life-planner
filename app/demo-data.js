@@ -92,4 +92,18 @@ function makeDb() {
     },
   };
 }
-window.LP_DEMO = { db: makeDb };
+// A scripted stand-in for Claude, so the "Set up with Claude" flow can be tried in the demo.
+const demoReplies = [
+  'Hi! What do you want to change about money? (for example: save more, spend less, pay off a card)',
+  'Good. Would you rather count no-spend days, or write down what you spend each day?',
+  'PROPOSAL: {"area":{"name":"Money"},"trackers":[{"name":"No-spend days","type":"habit","target":4,"dir":"min","score":true},{"name":"Money spent","type":"number","unit":"EUR","chart":true}],"warnings":[],"milestones":[{"title":"First 200 EUR saved","due":"' + mo(2) + '"}]}',
+];
+async function demoAi(messages, opts = {}) {
+  const n = messages.filter(m => m.role === 'assistant').length;
+  const last = messages[messages.length - 1].content, wantsNow = last.length < 200 && /suggest/i.test(last);
+  const text = wantsNow ? demoReplies[2] : demoReplies[Math.min(n, 2)];
+  await new Promise(r => setTimeout(r, 300));
+  if (opts.onText) opts.onText({ text, delta: text });
+  return { text, truncated: false };
+}
+window.LP_DEMO = { db: makeDb, ai: demoAi };
