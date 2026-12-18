@@ -253,6 +253,30 @@ async function approveSheet(key) {
   } catch (e) { toast('Still no access to the sheet.'); }
 }
 
+/* ---------- real times ---------- */
+const nowMin = () => { const n = new Date(); return n.getHours()*60 + n.getMinutes(); };
+// When you tick a task today, its end becomes now. A task with no time is placed so it ends now.
+// Ticked before it started, or more than 2 hours after its planned end, the plan stays as it was.
+function doneTimes(t) {
+  if (t.date !== today()) return {};
+  const now = Math.round(nowMin()/5)*5, len = t.minutes || 60;
+  if (t.start == null) { const start = Math.max(0, now - len); return { start, minutes: Math.max(5, now - start) }; }
+  if (now <= t.start || now > t.start + len + 120) return {};
+  return { minutes: Math.max(5, now - t.start) };
+}
+// Dropping a task far from where it was makes room: later tasks it overlaps move down, and so on.
+// A small nudge (same day, within an hour) keeps the overlap, so you can line things up yourself.
+function makeRoom(date, id, s, e) {
+  const later = [...S.tasks.entries()].filter(([k, o]) => k !== id && o.date === date && o.start != null && !o.done && o.start >= s).sort((a,b) => a[1].start - b[1].start);
+  const moves = []; let cursor = e;
+  for (const [k, o] of later) {
+    if (o.start >= cursor) break;
+    const len = o.minutes || 60; if (cursor + len > 24*60) return null;
+    moves.push([k, cursor]); cursor += len;
+  }
+  return moves;
+}
+
 /* ---------- calendar ---------- */
 const calTimers = new Map();
 function calSync(id, before, after) {
@@ -260,9 +284,20 @@ function calSync(id, before, after) {
   const timed = t => t && t.date && t.start != null;
   const changed = !before || !after || before.date !== after.date || before.start !== after.start || before.minutes !== after.minutes || before.title !== after.title || before.place !== after.place;
   if (!changed || (!timed(before) && !timed(after))) return;
-  clearTimeout(calTimers.get(id));
-  calTimers.set(id, setTimeout(() => calRun(id, before), 1500));
+  // Wait until you stop changing the task, so a few drags make one calendar update, not many.
+  const prev = calTimers.get(id); clearTimeout(prev && prev.timer);
+  calTimers.set(id, { before: (prev && prev.before) || before, timer: setTimeout(() => calFlush(id), 10000) });
 }
+const calBusy = new Set();
+function calFlush(id) {
+  const p = calTimers.get(id); if (!p) return; clearTimeout(p.timer);
+  // Only one save per task at a time: a second create while the first is still running is what made duplicates.
+  if (calBusy.has(id)) { p.timer = setTimeout(() => calFlush(id), 2000); return; }
+  calTimers.delete(id); calBusy.add(id);
+  calRun(id, p.before).finally(() => calBusy.delete(id));
+}
+// Leaving or hiding the page saves waiting calendar changes at once.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') for (const id of [...calTimers.keys()]) calFlush(id); });
 async function calRun(id, before) {
   const t = S.tasks.get(id); const evId = (t && t.calId) || (before && before.calId);
   const iso = (d, m) => `${d}T${pad(Math.floor(m/60))}:${pad(m%60)}:00`;
@@ -270,7 +305,7 @@ async function calRun(id, before) {
     if (!t || !t.date || t.start == null) {
       if (evId) { await mcp.callTool('Google Calendar', 'delete_event', { eventId: evId, notificationLevel:'NONE' }); if (t) put('tasks', id, { ...t, calId:null }, { undo:false }); }
     } else {
-      const body = { summary: t.title, startTime: iso(t.date, t.start), endTime: iso(t.date, t.start + (t.minutes||60)), location: t.place || '', overrideReminders: [{ method:'popup', minutes:10 }] };
+      const body = { summary: t.title, startTime: iso(t.date, t.start), endTime: iso(t.date, t.start + (t.minutes||60)), location: t.place || '', description: `Life planner task (lp:${id})`, overrideReminders: [{ method:'popup', minutes:10 }] };
       if (evId) await mcp.callTool('Google Calendar', 'update_event', { eventId: evId, ...body, notificationLevel:'NONE' });
       else {
         const r = await mcp.callTool('Google Calendar', 'create_event', body);
@@ -1079,7 +1114,8 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act],[data-v]'); if (!b || drag.justDropped) return;
   if (b.dataset.v) { location.hash = b.dataset.v; return; }
   const a = b.dataset.act, id = b.dataset.id;
-  if (a === 'toggle') { const t = S.tasks.get(id); return patch('tasks', id, { done: !t.done }, { undo:false }); }
+  if (a === 'toggle') { const t = S.tasks.get(id); if (t.done) return patch('tasks', id, { done:false }, { undo:false });
+    const f = doneTimes(t); return Object.keys(f).length ? patch('tasks', id, { done:true, ...f }, { label:`Done at ${hm(nowMin())}` }) : patch('tasks', id, { done:true }, { undo:false }); }
   if (a === 'leftall') { S.leftAll = !S.leftAll; return render(); }
   if (a === 'skipwelcome') { S.skipWelcome = true; return render(); }
   if (a === 'advanced') { S.adv = !S.adv; window.scrollTo(0, 0); return render(); }
@@ -1216,8 +1252,16 @@ function endDrag(e, cancel) {
   }
   if (tg.kind === 'tl') {
     // tlMinute needs grab offset from the drag that just ended
-    const r = tg.el.getBoundingClientRect(); const m = snap(Number(tg.el.dataset.h0)*60 + (d.y - r.top - d.grab)/H_PX*60);
-    return patch('tasks', d.id, { date: tg.el.dataset.date, start: Math.max(0, Math.min(23*60+45, m)), minutes: t.minutes || 60, scope:null, period:null, byUser:true }, { label:`Moved to ${hm(m)}` });
+    const r = tg.el.getBoundingClientRect(); const date = tg.el.dataset.date, len = t.minutes || 60;
+    const m = Math.max(0, Math.min(23*60+45, snap(Number(tg.el.dataset.h0)*60 + (d.y - r.top - d.grab)/H_PX*60)));
+    const near = t.date === date && t.start != null && Math.abs(t.start - m) <= 60;
+    const moves = near ? [] : makeRoom(date, d.id, m, m + len);
+    const self = { ...t, date, start: m, minutes: len, scope:null, period:null, byUser:true };
+    if (!moves || !moves.length) return patch('tasks', d.id, self, { label: moves ? `Moved to ${hm(m)}` : `Moved to ${hm(m)}. No room before midnight, so nothing else moved.` });
+    pushUndo([{ col:'tasks', id:d.id, prev:clone(t) }, ...moves.map(([id]) => ({ col:'tasks', id, prev:clone(S.tasks.get(id)) }))], `Moved to ${hm(m)}. ${moves.length} ${moves.length === 1 ? 'task' : 'tasks'} moved down`);
+    put('tasks', d.id, self, { undo:false });
+    for (const [id, start] of moves) put('tasks', id, { ...S.tasks.get(id), start, byUser:true }, { undo:false });
+    return;
   }
   if (tg.kind === 'day') return patch('tasks', d.id, { date: tg.el.dataset.date, start: t.date === tg.el.dataset.date ? null : (t.start ?? null), scope:null, period:null, byUser:true }, { label:`Moved to ${shortDate(tg.el.dataset.date)}` });
   if (tg.kind === 'pool') return patch('tasks', d.id, { date:null, start:null, scope: tg.el.dataset.scope, period: tg.el.dataset.period, byUser:true }, { label:'Moved to the list' });

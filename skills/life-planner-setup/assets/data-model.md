@@ -69,7 +69,7 @@ A priority's progress = done milestones ÷ all milestones linked to it.
 | `scope`, `period` | `week`+Monday date · `month`+`YYYY-MM` · `year`+`YYYY` | Which list an unscheduled task waits in |
 | `done`, `must` | boolean | One must-happen task per day |
 | `byUser` | boolean | The person moved or added it. Check-ins never overwrite these |
-| `calId` | string | Google Calendar event id, when synced |
+| `calId` | string | Google Calendar event id, when synced. The event's description holds `lp:<task id>`, so the app and the check-ins find the same event |
 
 ## `days/{date}`
 
