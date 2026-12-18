@@ -111,6 +111,65 @@ test('the goal list shows priorities and only milestones due soon', async ({ pag
   await expect(goal.locator('option', { hasText: 'Portfolio site live' })).toHaveCount(0);
 });
 
+const at = (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); return d; };
+
+test('ticking a task records now as its end time, with undo', async ({ page }) => {
+  await page.clock.setFixedTime(at(15, 30));
+  await open(page);
+  const t = page.locator('#tl .t', { hasText: 'Online course' });
+  await t.locator('[data-act=toggle]').click();
+  await expect(page.locator('#toast')).toContainText('Done at 15:30');
+  await t.locator('[data-act=menu]').click();
+  await page.locator('.sheet [data-m=edit]').click();
+  await expect(page.locator('#f-end')).toHaveValue('15:30');
+  await page.locator('#tf button', { hasText: 'Cancel' }).click();
+  await page.locator('#undoBtn').click();
+  await expect(t.locator('small').first()).toContainText('14:45–15:45');
+});
+
+test('ticking long after the planned end keeps the plan', async ({ page }) => {
+  await page.clock.setFixedTime(at(20, 0));
+  await open(page);
+  const t = page.locator('#tl .t', { hasText: 'Online course' });
+  await t.locator('[data-act=toggle]').click();
+  await expect(t).toHaveClass(/done/);
+  await expect(t.locator('small').first()).toContainText('14:45–15:45');
+});
+
+async function addAt(page, title, start) {
+  await page.locator('.card [data-act=add][data-date]').click();
+  await page.fill('#f-title', title);
+  await page.fill('#f-start', start);
+  await page.locator('#tf button[type=submit]').click();
+}
+
+test('a task dropped far away pushes the later tasks down', async ({ page }) => {
+  await open(page);
+  await addAt(page, 'Evening A', '18:00');
+  await addAt(page, 'Evening B', '19:00');
+  await expect(page.locator('#tl .t', { hasText: 'Evening B' })).toBeVisible();
+  await expect(page.locator('#scrim')).toBeHidden();
+  const tl = await page.locator('#tl').boundingBox(), h0 = Number(await page.locator('#tl').getAttribute('data-h0'));
+  const box = await page.locator('#tl .t', { hasText: 'Lunch' }).boundingBox();
+  await drag(page, { x: box.x + box.width / 2, y: box.y + 5 }, { x: tl.x + 200, y: tl.y + (17.75 - h0) * 58 + 5 });
+  await expect.poll(() => timeOf(page, 'Lunch')).toBe('17:45');
+  await expect.poll(() => timeOf(page, 'Evening A')).toBe('18:30');
+  await expect.poll(() => timeOf(page, 'Evening B')).toBe('19:30');
+  await expect(page.locator('#toast')).toContainText('2 tasks moved down');
+  await page.locator('#undoBtn').click();
+  await expect.poll(() => timeOf(page, 'Evening A')).toBe('18:00');
+  await expect.poll(() => timeOf(page, 'Lunch')).toBe('12:00');
+});
+
+test('a small nudge keeps the overlap', async ({ page }) => {
+  await open(page);
+  const tl = await page.locator('#tl').boundingBox(), h0 = Number(await page.locator('#tl').getAttribute('data-h0'));
+  const box = await page.locator('#tl .t', { hasText: 'Lunch' }).boundingBox();
+  await drag(page, { x: box.x + box.width / 2, y: box.y + 5 }, { x: box.x + box.width / 2, y: tl.y + (12.5 - h0) * 58 + 5 });
+  await expect.poll(() => timeOf(page, 'Lunch')).toBe('12:30');
+  expect(await timeOf(page, 'Internship work')).toBe('12:45');
+});
+
 test('drag the bottom edge to make a task longer', async ({ page }) => {
   await open(page);
   const t = page.locator('#tl .t', { hasText: 'Online course' });
