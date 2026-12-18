@@ -65,6 +65,18 @@ Install it once, then say **"set up my life planner"**.
 
 The planner is a Claude artifact, so it runs in the Claude app. Claude Code can install the plugin, and then tells you to finish in the app.
 
+### Open it like an app
+
+Put your planner on your phone's home screen or your Mac's Dock, so it opens in one tap.
+
+| Device | How |
+|---|---|
+| **iPhone or iPad** | Open your planner's link in **Safari** and sign in to Claude. Tap **Share** → **Add to Home Screen** → **Add**. |
+| **Mac** | In the Claude app, open your planner, open its settings and choose **Install as app**. When the app opens, right-click its icon in the Dock → **Options** → **Keep in Dock**. |
+| **Android** | Open your planner's link in **Chrome** and sign in to Claude. Tap **⋮** → **Add to Home screen**. |
+
+Your planner's link is the one Claude gives you after setup. It looks like `https://claude.ai/artifact/…`.
+
 ## A week with the planner
 
 | When | What happens |
