@@ -305,10 +305,11 @@ async function calRun(id, before) {
     if (!t || !t.date || t.start == null) {
       if (evId) { await mcp.callTool('Google Calendar', 'delete_event', { eventId: evId, notificationLevel:'NONE' }); if (t) put('tasks', id, { ...t, calId:null }, { undo:false }); }
     } else {
-      const body = { summary: t.title, startTime: iso(t.date, t.start), endTime: iso(t.date, t.start + (t.minutes||60)), location: t.place || '', description: `Life planner task (lp:${id})`, overrideReminders: [{ method:'popup', minutes:10 }] };
+      const body = { summary: t.title, startTime: iso(t.date, t.start), endTime: iso(t.date, t.start + (t.minutes||60)), location: t.place || '', overrideReminders: [{ method:'popup', minutes:10 }] };
+      // The task marker goes in only when the app creates the event, so notes already in an event are kept.
       if (evId) await mcp.callTool('Google Calendar', 'update_event', { eventId: evId, ...body, notificationLevel:'NONE' });
       else {
-        const r = await mcp.callTool('Google Calendar', 'create_event', body);
+        const r = await mcp.callTool('Google Calendar', 'create_event', { ...body, description: `Life planner task (lp:${id})` });
         const p = r.payload || {}; let newId = p.id || p.eventId || (p.event && p.event.id);
         if (!newId) { const m = JSON.stringify(r.content || p).match(/"id"\s*:\s*"([^"]+)"/); newId = m && m[1]; }
         if (newId) put('tasks', id, { ...S.tasks.get(id), calId:newId }, { undo:false });
