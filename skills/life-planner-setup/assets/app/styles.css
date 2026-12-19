@@ -265,3 +265,10 @@ nav.tabs::-webkit-scrollbar{display:none}
 .jentry{padding:10px 0;border-top:1px solid var(--line)}
 .jdate{min-height:32px;padding:0;font-weight:600;color:var(--accent-ink);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}
 .jentry p{margin:2px 0 0;white-space:pre-wrap;font-size:15px;line-height:1.5}
+
+/* Google Calendar events that are not planner tasks */
+.t.ev{background:transparent;border:1.5px dashed color-mix(in srgb,var(--muted) 55%,transparent);padding-left:12px;cursor:default;color:var(--muted)}
+.t.ev strong{color:var(--ink)}
+.item.ev{border:1.5px dashed color-mix(in srgb,var(--muted) 55%,transparent)}.item.ev .tx{padding-left:8px}
+.evall{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.evchip{min-height:32px;padding:0 12px;border:1.5px dashed color-mix(in srgb,var(--muted) 55%,transparent);border-radius:999px;font-size:13px;color:var(--ink);background:transparent}

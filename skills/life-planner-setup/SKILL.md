@@ -57,7 +57,7 @@ Break each priority into dated milestones for the next 3 months (2–4 each). Sh
     "downloads":{}, "sample":{},
     "mcp":{"servers":[
       {"server":"Google Sheets","tools":["get_values"]},
-      {"server":"Google Calendar","tools":["create_event","update_event","delete_event"]}]}}
+      {"server":"Google Calendar","tools":["list_events","create_event","update_event","delete_event"]}]}}
    ```
    Leave out Google Sheets if no tracker uses a sheet. Leave out Google Calendar if they don't want sync.
 3. Write `settings/main` with `db_write` (shape in `assets/data-model.md`): `vision`, `theme`, `areas`, `trackers`, `warnings`, `kinds`, `places`, `hobbies`, `monthFocus` for this month, `calendar: {sync}`. Ids: areas `a-<slug>`, trackers `t-<slug>`, warnings `w-<slug>`.

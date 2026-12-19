@@ -44,7 +44,7 @@ There is no server of our own. The app is a Claude artifact: a static web page t
 | Capability | Used for |
 |---|---|
 | `db` | The private database. The rule is owner only: nobody else can read or write it |
-| `mcp` | Google Sheets (`get_values`) and Google Calendar (`create_event`, `update_event`, `delete_event`) |
+| `mcp` | Google Sheets (`get_values`) and Google Calendar (`list_events` to show your other events, `create_event`, `update_event`, `delete_event`) |
 | `sample` | Asking Claude, for the setup and "Adjust with Claude" interviews |
 | `downloads` | "Export JSON" backups |
 

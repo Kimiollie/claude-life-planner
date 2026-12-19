@@ -170,6 +170,45 @@ test('a small nudge keeps the overlap', async ({ page }) => {
   expect(await timeOf(page, 'Internship work')).toBe('12:45');
 });
 
+test('calendar events that are not tasks show on Today', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('#tl .t.ev', { hasText: 'Meeting with tutor' })).toBeVisible();
+  await expect(page.locator('.evchip', { hasText: 'Library closed' })).toBeVisible();
+  await expect(page.locator('#tl .t.ev', { hasText: 'Meeting with tutor' }).locator('[data-act=toggle]')).toHaveCount(0);
+});
+
+test('a calendar event can become a task', async ({ page }) => {
+  await open(page);
+  await page.locator('#tl .t.ev', { hasText: 'Meeting with tutor' }).locator('[data-act=evmenu]').click();
+  await page.locator('.sheet [data-e=task]').click();
+  await expect(page.locator('#tl .t:not(.ev)', { hasText: 'Meeting with tutor' })).toBeVisible();
+  await expect(page.locator('#tl .t.ev', { hasText: 'Meeting with tutor' })).toHaveCount(0);
+  expect(await timeOf(page, 'Meeting with tutor')).toBe('16:30');
+});
+
+test('deleting a calendar event needs a second tap', async ({ page }) => {
+  await open(page);
+  await page.locator('#tl .t.ev', { hasText: 'Meeting with tutor' }).locator('[data-act=evmenu]').click();
+  const del = page.locator('.sheet [data-e=delete]');
+  await del.click();
+  await expect(del).toHaveText('Tap again to delete');
+  await del.click();
+  await expect(page.locator('#tl .t.ev', { hasText: 'Meeting with tutor' })).toHaveCount(0);
+  await expect(page.locator('#toast')).toContainText('Deleted');
+});
+
+test('a repeating event cannot be changed from the planner', async ({ page }) => {
+  await open(page);
+  await page.locator('#tl .t.ev', { hasText: 'Evening check-in' }).locator('[data-act=evmenu]').click();
+  await expect(page.locator('.sheet [data-e=delete]')).toHaveCount(0);
+  await expect(page.locator('.sheet')).toContainText('repeats');
+});
+
+test('the week shows calendar events too', async ({ page }) => {
+  await open(page, 'week');
+  await expect(page.locator('.wday.today .item.ev', { hasText: 'Meeting with tutor' })).toBeVisible();
+});
+
 test('drag the bottom edge to make a task longer', async ({ page }) => {
   await open(page);
   const t = page.locator('#tl .t', { hasText: 'Online course' });
