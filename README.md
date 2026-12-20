@@ -40,7 +40,7 @@ You don't fill in a template. You talk to Claude for about ten minutes, and it b
 | 📊 **Trackers that fit you** | Pick your own areas: job search, studies, fitness, money, sleep, anything. Count habits, hours, tasks, daily numbers, or rows in your own Google Sheet. |
 | 🚦 **Gentle warnings** | Too many hours today? Work on both weekend days? You set the limits and the words. |
 | 💬 **Claude check-ins** | Every evening Claude plans tomorrow with you. On Sunday it reviews the week. Everything saves straight into the planner. |
-| 📅 **Google Calendar** | Timed tasks can be copied to your calendar, with neutral titles. |
+| 📅 **Google Calendar** | Timed tasks are copied to your calendar, with neutral titles. Your other calendar events show on Today and Week with a dashed outline, so you see your whole day in one place. Turn one into a task or delete it in two taps. |
 | 🎨 **Your colors** | Eight calm colors or any color you pick. Light, dark or auto. Text stays readable. |
 | 🔒 **Private by design** | Your data lives in your own Claude account. Nothing comes back to this repo. |
 

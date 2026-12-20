@@ -14,6 +14,7 @@ const mo = n => { const d = new Date(now.getFullYear(), now.getMonth() + n, 15);
 const seed = {
   'settings/main': {
     vision: 'Calm, steady and independent',
+    calendar: { sync: true },
     monthFocus: { [M]: 'Finish the portfolio and send 20 applications' },
     areas: [
       { id: 'a1', name: 'Routine', order: 1 },
@@ -118,4 +119,16 @@ async function demoAi(messages, opts = {}) {
   if (opts.onText) opts.onText({ text, delta: text });
   return { text, truncated: false };
 }
-window.LP_DEMO = { db: makeDb, ai: demoAi };
+// A fake Google Calendar, so the demo shows events that are not planner tasks.
+const calEvents = [
+  { id:'demoev1', summary:'Meeting with tutor', location:'Campus', start:{ dateTime: day(0) + 'T16:30:00' }, end:{ dateTime: day(0) + 'T17:15:00' } },
+  { id:'demoev2', summary:'Library closed', start:{ date: day(0) }, end:{ date: day(1) } },
+  { id:'demoev3_r', summary:'Evening check-in', recurringEventId:'demoev3', start:{ dateTime: day(0) + 'T21:00:00' }, end:{ dateTime: day(0) + 'T21:15:00' } },
+];
+const demoMcp = { async callTool(server, tool, args = {}) {
+  if (tool === 'list_events') { const a = args.startTime.slice(0,10), b = args.endTime.slice(0,10); return { payload: { events: calEvents.filter(e => { const d = (e.start.dateTime || e.start.date).slice(0,10); return d >= a && d < b; }) } }; }
+  if (tool === 'delete_event') { const i = calEvents.findIndex(e => e.id === args.eventId); if (i >= 0) calEvents.splice(i, 1); return { payload: {} }; }
+  if (tool === 'create_event') return { payload: { id: 'demonew' + Math.random().toString(36).slice(2, 8) } };
+  return { payload: {} };
+}, watchTool() { return () => {}; } };
+window.LP_DEMO = { db: makeDb, ai: demoAi, mcp: demoMcp };

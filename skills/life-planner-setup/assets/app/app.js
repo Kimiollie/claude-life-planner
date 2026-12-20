@@ -253,6 +253,54 @@ async function approveSheet(key) {
   } catch (e) { toast('Still no access to the sheet.'); }
 }
 
+/* ---------- calendar events that are not planner tasks ---------- */
+// Read from Google Calendar for the days on screen, so you see your whole day in one place.
+// Events linked to a task (its calId, or the lp: marker) are left out: the task already shows them.
+const EV = { byDay: new Map(), range: '', at: 0, busy: false };
+function evOn(d) {
+  const linked = new Set([...S.tasks.values()].map(t => t.calId).filter(Boolean));
+  return (EV.byDay.get(d) || []).filter(e => !linked.has(e.id) && !/lp:/.test(e.desc || ''));
+}
+async function loadEvents(from, to) {
+  if (!mcp || !S.settings.calendar.sync) return;
+  const key = from + '|' + to;
+  if (EV.busy || (EV.range === key && Date.now() - EV.at < 5*60*1000)) return;
+  EV.busy = true;
+  try {
+    const r = await mcp.callTool('Google Calendar', 'list_events', { startTime: from + 'T00:00:00', endTime: addDays(to, 1) + 'T00:00:00', orderBy: 'startTime', pageSize: 250 });
+    let p = r && r.payload; if (!p || !p.events) { try { p = JSON.parse((r.content || []).map(c => c.text || '').join('')); } catch (e) { p = {}; } }
+    const byDay = new Map(), add = (d, e) => { if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(e); };
+    for (const e of (p.events || [])) {
+      if (e.status === 'cancelled') continue;
+      const base = { id: e.id, title: e.summary || '(no title)', place: e.location || '', desc: e.description || '', recurring: !!e.recurringEventId };
+      if (e.start && e.start.date) { for (let d = e.start.date, n = 0; d < ((e.end && e.end.date) || addDays(d, 1)) && n < 14; d = addDays(d, 1), n++) add(d, { ...base, allDay: true }); continue; }
+      const s = new Date(e.start.dateTime), en = new Date(e.end.dateTime), d = ymd(s);
+      add(d, { ...base, start: s.getHours()*60 + s.getMinutes(), minutes: Math.max(15, Math.round((en - s) / 60000)) });
+    }
+    EV.byDay = byDay; EV.range = key; EV.at = Date.now();
+  } catch (e) { /* the planner works without them */ }
+  EV.busy = false; render();
+}
+function evMenu(id, d) {
+  const e = (EV.byDay.get(d) || []).find(x => x.id === id); if (!e) return;
+  sheet(`<h2>${esc(e.title)}</h2><p class="muted small">From your Google Calendar · ${e.allDay ? 'All day' : `${hm(e.start)}–${hm(e.start + e.minutes)}`}${e.place ? ' · ' + esc(e.place) : ''}</p>
+    ${e.recurring ? '<p class="small">This event repeats, so change it in Google Calendar.</p><div class="row mrow"><button class="btn" data-e="close">Close</button></div>'
+      : '<div class="row mrow"><button class="btn primary" data-e="task">Add as task</button><button class="btn danger" data-e="delete">Delete from calendar</button><button class="btn" data-e="close">Cancel</button></div>'}`, s => {
+    s.querySelectorAll('[data-e]').forEach(b => b.onclick = async () => {
+      const k = b.dataset.e;
+      if (k === 'close') return closeSheet();
+      if (k === 'task') { closeSheet();
+        return put('tasks', 't' + Date.now().toString(36), { title: e.title, date: d, start: e.allDay ? null : e.start, minutes: e.allDay ? 60 : e.minutes, kind: 'other', n: 0, place: e.place, goalId: null, scope: null, period: null, done: false, must: false, byUser: true, calId: e.allDay ? null : e.id, created: new Date().toISOString() }, { label: 'Added as a task' }); }
+      if (k === 'delete') {
+        if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; return; }
+        closeSheet();
+        try { await mcp.callTool('Google Calendar', 'delete_event', { eventId: e.id, notificationLevel: 'NONE' }); EV.byDay.set(d, (EV.byDay.get(d) || []).filter(x => x.id !== e.id)); toast('Deleted from your calendar'); render(); }
+        catch (err) { toast('The event was not deleted. Try again, or delete it in Google Calendar.'); }
+      }
+    });
+  });
+}
+
 /* ---------- real times ---------- */
 const nowMin = () => { const n = new Date(); return n.getHours()*60 + n.getMinutes(); };
 // When you tick a task today, its end becomes now. A task with no time is placed so it ends now.
@@ -297,7 +345,7 @@ function calFlush(id) {
   calRun(id, p.before).finally(() => calBusy.delete(id));
 }
 // Leaving or hiding the page saves waiting calendar changes at once.
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') for (const id of [...calTimers.keys()]) calFlush(id); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') for (const id of [...calTimers.keys()]) calFlush(id); else { EV.at = 0; render(); } });
 async function calRun(id, before) {
   const t = S.tasks.get(id); const evId = (t && t.calId) || (before && before.calId);
   const iso = (d, m) => `${d}T${pad(Math.floor(m/60))}:${pad(m%60)}:00`;
@@ -463,12 +511,21 @@ function viewToday() {
   if (isNew()) return welcomeHtml();
   const d = S.day, ts = tasksOn(d), timed = ts.filter(t => t.start != null), any = ts.filter(t => t.start == null);
   const must = ts.find(t => t.must);
+  loadEvents(d, d);
+  const evs = evOn(d), evTimed = evs.filter(e => !e.allDay), evAll = evs.filter(e => e.allDay);
   let h0 = 7, h1 = 18;
-  for (const t of timed) { h0 = Math.min(h0, Math.floor(t.start/60)); h1 = Math.max(h1, Math.ceil((t.start + (t.minutes||60))/60)); }
+  for (const t of [...timed, ...evTimed]) { h0 = Math.min(h0, Math.floor(t.start/60)); h1 = Math.max(h1, Math.ceil((t.start + (t.minutes||60))/60)); }
   const firstOpen = timed.find(t => !t.done && !t.must);
   let tl = '';
   for (let x = h0; x <= h1; x++) tl += `<div class="hr" style="top:${(x-h0)*H_PX}px"><b>${x}:00</b></div>`;
-  const lane = overlapLanes(timed);
+  const lane = overlapLanes([...timed, ...evTimed.map(e => ({ ...e, id: 'ev:' + e.id }))]);
+  for (const e of evTimed) {
+    const top = (e.start - h0*60)/60*H_PX, hgt = Math.max(30, e.minutes/60*H_PX - 4), short = hgt < 44;
+    const L = lane.get('ev:' + e.id), side = L.n > 1 ? `left:calc(${L.col} * (100% + 4px) / ${L.n});width:calc((100% - ${(L.n-1)*4}px) / ${L.n});right:auto;` : '';
+    tl += `<div class="t ev${short?' short':''}" style="top:${top+2}px;height:${hgt}px;${side}" title="From your Google Calendar">
+      <strong>${esc(e.title)}${short ? ` <small>${hm(e.start)}</small>` : ''}</strong>${!short ? `<small>Calendar · ${hm(e.start)}–${hm(e.start + e.minutes)}${e.place ? ' · ' + esc(e.place) : ''}</small>` : ''}
+      <button class="more" data-act="evmenu" data-id="${esc(e.id)}" data-date="${d}" aria-label="Options for calendar event ${esc(e.title)}">⋯</button></div>`;
+  }
   for (const t of timed) {
     const top = (t.start - h0*60)/60*H_PX, hgt = Math.max(30, (t.minutes||60)/60*H_PX - 4), short = hgt < 44;
     const L = lane.get(t.id), side = L.n > 1 ? `left:calc(${L.col} * (100% + 4px) / ${L.n});width:calc((100% - ${(L.n-1)*4}px) / ${L.n});right:auto;` : '';
@@ -485,6 +542,7 @@ function viewToday() {
     <div class="stack"><section class="card">
       <h2>${d === today() ? 'Today' : d === addDays(today(),1) ? 'Tomorrow' : shortDate(d)} <span>${done} of ${ts.length} done · ${round1(workMin(ts)/60)} h work</span></h2>
       ${must ? `<div class="mustline">★ Must happen: <span>${esc(must.title)}</span></div>` : `<div class="muted small" style="margin-bottom:12px">Tip: mark one task as "must happen" in its ⋯ menu.</div>`}
+      ${evAll.length ? `<div class="evall">${evAll.map(e => `<button class="evchip" data-act="evmenu" data-id="${esc(e.id)}" data-date="${d}">All day: ${esc(e.title)}</button>`).join('')}</div>` : ''}
       <div class="tl" id="tl" data-drop="tl" data-date="${d}" data-h0="${h0}" style="height:${(h1-h0)*H_PX}px">${tl}</div>
       <h3>Anytime today</h3>
       <ul class="list dropzone" data-drop="day" data-date="${d}">${any.map(t => itemHtml(t)).join('') || '<li class="muted small">Drop tasks here for no fixed time</li>'}</ul>
@@ -499,11 +557,12 @@ function viewToday() {
 
 function viewWeek() {
   const w = S.week, wd = weekDates(w), t0 = today();
+  loadEvents(wd[0], wd[6]);
   const cols = wd.map((d,i) => {
-    const ts = tasksOn(d);
+    const ts = tasksOn(d), evs = evOn(d);
     return `<div class="wday${d===t0?' today':''}${i>4?' weekend':''}">
       <h3><button class="linkday" data-act="openday" data-date="${d}" style="min-height:32px;padding:0;font-weight:600">${DOW[i]} ${parse(d).getDate()}</button><span>${round1(workMin(ts)/60)} h</span></h3>
-      <ul class="list dropzone" data-drop="day" data-date="${d}">${ts.map(t => itemHtml(t)).join('')}</ul>
+      <ul class="list dropzone" data-drop="day" data-date="${d}">${ts.map(t => itemHtml(t)).join('')}${evs.map(e => `<li class="item ev"><span class="tx">${esc(e.title)}<small>Calendar · ${e.allDay ? 'all day' : hm(e.start)}</small></span><button class="more" data-act="evmenu" data-id="${esc(e.id)}" data-date="${d}" aria-label="Options for calendar event ${esc(e.title)}">⋯</button></li>`).join('')}</ul>
       <button class="add" data-act="add" data-date="${d}" aria-label="Add task on ${DOW[i]}">+</button></div>`;
   }).join('');
   const logs = activeTrackers().some(t => t.logs);
@@ -661,7 +720,7 @@ function viewSettingsSimple() {
         <label class="row small muted">Your own color <input type="color" id="custom" value="${esc(th.accent.toLowerCase())}"></label></div>
       <div class="row" style="margin-top:12px"><span class="seg">${['light','dark','auto'].map(m => `<button data-act="mode" data-m="${m}" aria-pressed="${th.mode===m}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</span>
         <span class="seg">${['normal','large'].map(m => `<button data-act="size" data-s="${m}" aria-pressed="${(th.size||'normal')===m}">${m==='normal'?'Normal text':'Large text'}</button>`).join('')}</span></div></section>
-    <section class="card"><h2>Calendar</h2><label class="toggle"><input type="checkbox" id="calSync" ${st.calendar.sync?'checked':''}>Copy timed tasks to Google Calendar</label><p class="muted small">${esc(S.cal.msg || 'When you move a timed task, its calendar event moves too.')}</p></section>
+    <section class="card"><h2>Calendar</h2><label class="toggle"><input type="checkbox" id="calSync" ${st.calendar.sync?'checked':''}>Use Google Calendar</label><p class="muted small">${esc(S.cal.msg || 'Timed tasks are copied to your calendar, and when you move one, its event moves too. Your other calendar events show with a dashed border on Today and Week.')}</p></section>
     <section class="card"><h2>Feedback</h2><p class="muted small">Something annoying? Write it down. It's read at the monthly review.</p><textarea id="fb" placeholder="What should work better?"></textarea><button class="btn" data-act="feedback" style="margin-top:8px">Save feedback</button></section>
   </div></div>`;
 }
@@ -1121,6 +1180,7 @@ document.addEventListener('click', e => {
   if (a === 'skipwelcome') { S.skipWelcome = true; return render(); }
   if (a === 'advanced') { S.adv = !S.adv; window.scrollTo(0, 0); return render(); }
   if (a === 'jday') { S.jday = b.dataset.day || null; render(); return window.scrollTo(0, 0); }
+  if (a === 'evmenu') return evMenu(id, b.dataset.date);
   if (a === 'menu') return taskMenu(id);
   if (a === 'carry') return patch('tasks', id, { date: b.dataset.to, start: null, scope:null, period:null, byUser:true }, { label: `Moved to ${b.dataset.to === today() ? 'today' : 'tomorrow'}. Drag it onto a time.` });
   if (a === 'add') return editTask(null, b.dataset.date ? { date:b.dataset.date, start:null } : { scope:b.dataset.scope, period:b.dataset.period });
@@ -1304,7 +1364,7 @@ async function boot() {
   if (!window.claude || !window.claude.use) {
     // Local preview outside Claude: load the fake demo person.
     try { await import('./demo-data.js'); } catch (e) {}
-    if (window.LP_DEMO) { db = window.LP_DEMO.db(); ai = window.LP_DEMO.ai || null; status('Demo mode: sample data, nothing is saved.'); subscribe(); }
+    if (window.LP_DEMO) { db = window.LP_DEMO.db(); ai = window.LP_DEMO.ai || null; mcp = window.LP_DEMO.mcp || null; status('Demo mode: sample data, nothing is saved.'); subscribe(); }
     else { S.mode = 'live'; status('Open this page in Claude to use your data.'); render(); }
     return;
   }
